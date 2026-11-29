@@ -128,7 +128,7 @@ db-reset: ## Drop this worktree's database volume (and the obs stack), recreate,
 check: $(HARNESS) ## Fast sensors (warm: <=10s without shell/harness changes, <=60s any: NFR-H3/H4): format, lint, arch, unit tests, secrets, gen-check
 	@$(if $(STACK_OFF),echo "STACK=$(STACK) leaves out: $(sort $(STACK_OFF)) (ADR 0033)" >&2,true)
 	@$(if $(and $(call stack_has,ios),$(HOST_OFF)),echo "this host (not macOS) leaves out: $(HOST_OFF) (ADR 0042)" >&2,true)
-	@$(MAKE) -k -j4 $(call stacked,layout-check no-new-shell lint-go lint-harness arch-go test-go test-analyzers test-harness lint-sh fmt-check-sh test-sh lint-ci secrets schema-doc-fresh docs-links references-pinned swift-resolved fixture-claims rule-lists approved-check specs-tested lint-web arch-web typecheck-web test-web $(IOS_SWIFT_TARGETS))
+	@$(MAKE) -k -j4 $(call stacked,layout-check no-new-shell lint-go lint-harness arch-go test-go test-analyzers test-harness lint-sh fmt-check-sh test-sh lint-ci secrets schema-doc-fresh docs-links references-pinned swift-resolved fixture-claims rule-lists assumptions approved-check specs-tested lint-web arch-web typecheck-web test-web $(IOS_SWIFT_TARGETS))
 	@$(MAKE) gen-check
 	@$(STAMP) "$(if $(findstring i,$(filter-out --%,$(foreach w,$(MAKEFLAGS),$(if $(findstring =,$w),,$w)))),,$(shell $(STAMP)))"
 
@@ -553,7 +553,7 @@ specs-tested: $(HARNESS) ## Every acceptance scenario in specs/ is named by a te
 	else $(RUN) specs-tested specs-scenarios-tested -- $(HARNESS) specs-tested .; fi
 
 ##@ Docs
-.PHONY: docs-links references-pinned docs-quality-shape docs-quality fixture-claims rule-lists
+.PHONY: docs-links references-pinned docs-quality-shape docs-quality fixture-claims rule-lists assumptions
 docs-links: $(HARNESS) ## Relative links and anchors in Markdown resolve; every AGENTS.md has a CLAUDE.md importing it
 	@$(RUN) check-links docs-links-resolve,docs-claude-imports-agents -- $(HARNESS) check-links .
 
@@ -580,6 +580,9 @@ rule-lists: $(HARNESS) ## The review agents' Skip lists name only rules.md ids, 
 	@if scripts/harness/unchanged.sh docs/harness/rules.md; then \
 	  echo "$@: skipped, neither rules.md nor a harness file changed (make check-all runs it)"; \
 	else $(RUN) rule-lists harness-rule-lists-match -- $(HARNESS) rule-lists .; fi
+
+assumptions: $(HARNESS) ## docs/harness/assumptions.md has one row per agent, hook, skill and loop prompt, and no other
+	@$(RUN) assumptions harness-assumptions-listed -- $(HARNESS) assumptions .
 
 ##@ Generation
 .PHONY: gen gen-check gen-sqlc gen-atlas-sum gen-oapi gen-api-client

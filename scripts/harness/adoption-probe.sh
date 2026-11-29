@@ -341,6 +341,7 @@ drop_sets() {
     's|\[new-domain\]\(\.claude/skills/new-domain/SKILL\.md\), ||' \
     's|, \[add-migration\]\(\.claude/skills/add-migration/SKILL\.md\)||'
   hand_edit .specify/memory/constitution.md 's| \(\[add-migration\]\(\.\./\.\./\.claude/skills/add-migration/SKILL\.md\)\)||'
+  hand_edit docs/harness/assumptions.md '/^\| `\.claude\/skills\/(new-domain|add-migration)\/SKILL\.md` \|/d'
   hand_edit Makefile '/^new-domain:/,/^$/d' '/^\.PHONY:/s/ new-domain( |$)/\1/'
   hand_edit .github/workflows/ci.yml '/^  generator-probe:$/,/^$/d'
   hand_edit scripts/github-branch-protection.sh 's/ generator-probe([ )])/\1/' 's/\(generator-probe /(/'
