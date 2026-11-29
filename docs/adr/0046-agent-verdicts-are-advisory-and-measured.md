@@ -1,11 +1,11 @@
 # ADR 0046: Agent verdicts stay advisory and are measured: the app evaluator, agent evals, the assumption ledger (amends 0019, 0032, 0039)
 
-Status: proposed · 2026-11-24 · amends [ADR 0019](0019-inferential-sensors-are-advisory.md),
+Status: accepted · 2026-11-29 (proposed 2026-11-24) · amends [ADR 0019](0019-inferential-sensors-are-advisory.md),
 [ADR 0032](0032-rules-that-never-fire-are-a-drift-report.md),
 [ADR 0039](0039-tests-are-written-apart-from-the-implementation.md)
 
 The work is planned in [exec plan 0006](../exec-plans/active/0006-anthropic-harness-gaps.md), slices D0, V1–V4,
-E1–E3 and M1–M4 (V5, added 2026-11-26, gets its own ADR). This ADR stays `proposed` until the trial below has run. Its result is added here as a dated
+E1–E3 and M1–M4 (V5, added 2026-11-26, gets its own ADR). This ADR stays `proposed` until the trial below has run (accepted 2026-11-29, below). Its result is added here as a dated
 amendment, and then the ADR is accepted, whether the result is keep or drop: a drop is recorded, and the
 decisions on evals and the ledger stand. On a drop the decisions about the app evaluator and its journeys,
 and the amendments that rest on them, take no effect. On acceptance the notes on ADRs 0019, 0032 and 0039
@@ -14,6 +14,19 @@ Slices E1–E3 and M1–M4 start after acceptance. (2026-11-26: the trial missed
 means tune or drop. The owner overrode that rule and did neither: the decisions about the app evaluator and
 its journeys stand, in the changed form of Decision, "Outcome of the trial". The trial did not show that the
 agent is worth keeping; the keep rests on the owner's judgement.)
+
+**Accepted on 2026-11-29 by the owner**, with the trial result and the "Outcome of the trial" below as they
+stand. From here this ADR changes only through a new ADR. Set by the owner on acceptance, as "Outcome of the
+trial" asks:
+
+- **Review date of the app evaluator:** 2027-02-27, 90 days on (ADR 0032's window).
+- **What removes it:** by that date it has no accepted finding that `code-reviewer` and the scenario tests
+  (ADR 0049) both missed, or Phase 3's evals show a false `FAIL` on a clean case.
+
+Both go into the agent's row of the assumption ledger with the slice that adds the agent file (plan 0006,
+V2): the ledger's sensor wants a file for every row. The owner also stated on 2026-11-29 that the trial's case
+material was handed to the product's owner and that the clone and its Docker project are removed; this
+repository holds neither.
 
 ## Context
 Plan 0006 compares the template with Anthropic's writing on harnesses and finds three gaps that ask the same

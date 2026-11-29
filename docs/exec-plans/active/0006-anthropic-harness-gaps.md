@@ -74,7 +74,7 @@ nothing (0003 loop prompt), orchestrator and lanes, builder and checker kept apa
 Order is by dependency, with the lead item first. Phase 4 needs Phase 3's runner. Phase 3 does not get its
 cases from Phase 1: the trial cases are a product's and stay there (ADR 0046). Phases 2 and 5 are
 independent, do not wait for ADR 0046 to be accepted, and can run in parallel with the rest. Phases 3 and 4
-start after it is accepted.
+start after it is accepted (accepted 2026-11-29: they may start).
 
 ## Progress
 
@@ -83,8 +83,9 @@ PR; **–** needs none.
 
 - [x] D0 – f186bda — no decision record for A1, A3 and A4 → ADR 0046 proposed, amending
   0019, 0032 and 0039
-- [ ] V1 – evaluator trial run on a clone of `strength_planner`, numbers recorded in ADR 0046 (run
-  2026-11-26; open: hand the cases to the product's owner, then remove the clone)
+- [x] V1 – 3e8030e — keep-or-drop of the app evaluator undecided → trial run on a clone of `strength_planner`
+  on 2026-11-26, numbers in ADR 0046, bar missed, kept as an explorer by the owner's override; ADR 0046
+  accepted 2026-11-29; cases handed to the product's owner and clone removed (owner's statement, 2026-11-29)
 - [x] V5 H e0d2fab, aa705d0 — with `db`, any test traced a scenario a user sees → only a journey or an
   integration test does, unless it ends with `(unit: <reason>)`; `test-writer` writes them; ADR 0049, proposed
   (`specs-tested` 0.03 s → 0.03 s warm on a tree with a spec)
@@ -110,7 +111,7 @@ PR; **–** needs none.
 ### Phase 0 — decision
 
 **D0.** [ADR 0046](../../adr/0046-agent-verdicts-are-advisory-and-measured.md), amending 0019, 0032 and
-0039. It stays `proposed` until V1's numbers are in it, since an accepted ADR is not edited in place. It
+0039. It stays `proposed` until V1's numbers are in it, since an accepted ADR is not edited in place (accepted 2026-11-29). It
 decides three things and holds the keep bar and the defaults of Phases 1, 3 and 4:
 
 - An app-driving evaluator is an inferential sensor: advisory. What makes its finding binding is not its
@@ -212,6 +213,8 @@ owner approves the cost the pilot measured.
 
 **V2 — the agent (H).** `.claude/agents/app-evaluator.md`:
 
+- Its row in `docs/harness/assumptions.md` (M1) comes with the agent file, with the review date 2027-02-27
+  and the removal condition the owner set when ADR 0046 was accepted. If V2 lands before M1, M1 writes the row.
 - Tools `Read, Grep, Glob, Write, Edit, Bash`. Bash is confined by a hook to an allow-list of make targets
   (`dev`, `e2e`, the `query-runtime` targets, `check`). `only-make-check.sh` hard-codes `make check(-all)`
   today; it gains a target-list argument rather than a sibling hook. `make dev` runs until stopped, so the
@@ -516,3 +519,8 @@ the Go port of `pr-review` (plan 0005), not in the shell script.
   explorer override of V1 (QA agents run all the time, not per change; "An always-on QA explorer" above) and
   keeping human review as a gate (in the Rust migration "the agent found the cheapest way" to match outputs).
   The migration's lessons on ported tests went to plan 0005's Risks.
+- 2026-11-29 — #8 (TD-178 paid) and #12 (V5) merged. The owner accepted ADR 0046 and set the app evaluator's
+  review date (2027-02-27) and what removes it (no accepted finding that `code-reviewer` and the scenario tests
+  both missed, or a false `FAIL` on a clean case in Phase 3's evals); both go into its ledger row with V2. V1
+  closed on the owner's statement that the cases are handed over and the clone is removed; the session that
+  wrote this found no clone on the machine and did not see the handover. Phases 3 and 4 may start; M1 is next.
