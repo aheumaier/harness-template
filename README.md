@@ -402,7 +402,9 @@ template changed since. Adopt by hand, in one reviewed harness PR:
      `apps/api/db/` area links in `AGENTS.md`, the `apps/web/AGENTS.md` link in
      `.claude/agents/test-writer.md`, the orval link in `AGENTS.md` and
      `docs/references/orval-llms.txt`, whose pin file is `packages/api-client/package.json`; the links to the
-     skills step 3 left out, in `AGENTS.md` and `.specify/memory/constitution.md`). The api set is
+     skills step 3 left out, in `AGENTS.md` and `.specify/memory/constitution.md`). Each skill step 3 left out
+     also has a row in `docs/harness/assumptions.md`: delete it, or
+     [harness-assumptions-listed](docs/harness/rules.md#harness-assumptions-listed) names it. The api set is
      part of `go` and drops by hand as above. bats, squawk and spectral are pinned in `tool-versions.env`, so
      no set needs a root `package.json` but web.
    - A rule you keep must still reject its fixture. Port fixtures to your layout until these are green:

@@ -849,6 +849,7 @@ These are stack-independent; reuse them as they are.
 | [harness-layout-valid](harness/rules.md#harness-layout-valid) | C |
 | [harness-reads-layout](harness/rules.md#harness-reads-layout) | C |
 | [harness-rule-lists-match](harness/rules.md#harness-rule-lists-match) | C |
+| [harness-assumptions-listed](harness/rules.md#harness-assumptions-listed) | C |
 | [harness-adoption-probe](harness/rules.md#harness-adoption-probe) | R |
 | [git-conventional-commits](harness/rules.md#git-conventional-commits) | CM, CA, R |
 | [specs-structure](harness/rules.md#specs-structure) | CA, R |
