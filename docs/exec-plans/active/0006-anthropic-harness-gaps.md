@@ -100,7 +100,9 @@ PR; **–** needs none.
 - [ ] E1 H eval corpus for `code-reviewer`; case format for product-owned `app-evaluator` cases
 - [ ] E2 H `.bin/harness agent-evals` and `make agent-evals`
 - [ ] E3 H corpora for the other reviewers; weekly run in `drift.yml`
-- [ ] M1 H assumption ledger and `harness-assumptions-listed`
+- [x] M1 – 6b87c40 — no record of what any agent, hook, skill or loop prompt assumes → `docs/harness/assumptions.md`
+  with 21 rows and `harness-assumptions-listed` in `make check` (two fixtures). No row has a trial on its own
+  file: "last tested" is `never` throughout, and ADR 0039's trial ran ad-hoc prompts. No `app-evaluator` row (V2).
 - [ ] M2 H model trial per reviewer, numbers in the ledger (`docs/harness/*` is protected)
 - [ ] M3 H `model:` set, reviewers folded or retired as M2 decides; `CLAUDE.md` trigger list updated
 - [ ] M4 H stale assumption rows in the weekly drift report
@@ -524,3 +526,9 @@ the Go port of `pr-review` (plan 0005), not in the shell script.
   both missed, or a false `FAIL` on a clean case in Phase 3's evals); both go into its ledger row with V2. V1
   closed on the owner's statement that the cases are handed over and the clone is removed; the session that
   wrote this found no clone on the machine and did not see the handover. Phases 3 and 4 may start; M1 is next.
+- 2026-11-29 — M1 built. The "Assumes" cells are the author's reading of each file's stated purpose, not
+  measurements. `evasion-reviewer` reproduced 12 bypasses of the new sensor; 7 are closed (a hook under a
+  `fixtures/` directory, a table in a comment, linked component directories and ledger, a dangling link, a row
+  without its leading pipe, a skill without `SKILL.md`) and the rest are named in the rule's "Not seen". The
+  adoption probe is green with the new README (b) step 6 edit. `make check` is red on this Mac on
+  `ios-tests-pass` only (no Xcode); `check-all` was not run (Docker off).

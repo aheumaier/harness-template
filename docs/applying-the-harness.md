@@ -391,7 +391,7 @@ can follow without judgement.
 
 - `make check` runs in parallel (`-k -j4`): layout check, Go lint, architecture, Go tests, analyzer and harness
   tests, shell lint, format and tests, workflow lint, secret scan, schema doc freshness, doc links, pinned
-  references, fixture claims, rule lists, approved-file check, scenario tracing, web lint, architecture,
+  references, fixture claims, rule lists, the assumption ledger, approved-file check, scenario tracing, web lint, architecture,
   typecheck and tests, the Swift lock file and, with the `ios` stack group, Swift lint, format and tests. Then
   serially `gen-check`, and the stamp for the stop gate.
 - `make check-all` runs `check`, then in parallel: Go and dependency vulnerabilities, Atlas lint, squawk,
