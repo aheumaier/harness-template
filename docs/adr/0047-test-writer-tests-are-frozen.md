@@ -1,10 +1,12 @@
 # ADR 0047: The test writer's tests are frozen until the spec changes (amends 0039, 0046)
 
-Status: proposed · 2026-11-25 · amends [ADR 0039](0039-tests-are-written-apart-from-the-implementation.md) and
+Status: accepted · 2026-11-30 (proposed 2026-11-25) · amends [ADR 0039](0039-tests-are-written-apart-from-the-implementation.md) and
 [ADR 0046](0046-agent-verdicts-are-advisory-and-measured.md)
 
 Slice T1 of [exec plan 0006](../exec-plans/active/0006-anthropic-harness-gaps.md), gap A6. On acceptance the notes
 on ADR 0039 and ADR 0046 lose their "proposed"; if this ADR is withdrawn, the notes are removed.
+
+**Accepted on 2026-11-30 by the owner** as it stands. From here this ADR changes only through a new ADR.
 
 ## Context
 ADR 0039 has `test-writer` write the failing tests from the spec; the caller commits them with the trailer

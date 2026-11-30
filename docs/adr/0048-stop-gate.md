@@ -1,10 +1,12 @@
 # ADR 0048: A session that stops on an unchecked or red tree is held back once (amends 0013, 0045)
 
-Status: proposed · 2026-11-25 · amends [ADR 0013](0013-harness-nfr-budgets.md),
+Status: accepted · 2026-11-30 (proposed 2026-11-25) · amends [ADR 0013](0013-harness-nfr-budgets.md),
 [ADR 0045](0045-harness-scripts-and-tests-in-go.md)
 
 Slice S2 of [exec plan 0006](../exec-plans/active/0006-anthropic-harness-gaps.md), gap A2. On acceptance the notes on
 ADR 0013 and 0045 lose their "proposed"; if this ADR is withdrawn, the notes are removed.
+
+**Accepted on 2026-11-30 by the owner** as it stands. From here this ADR changes only through a new ADR.
 
 ## Context
 Golden principle 6 says done means `make check` is green. Nothing holds an agent to it: the PreToolUse and
