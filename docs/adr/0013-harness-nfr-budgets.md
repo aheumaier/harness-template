@@ -1,6 +1,6 @@
 # ADR 0013: Harness NFRs are budgets; latency alerts, reliability fails
 
-Status: accepted · 2026-10-27 · amended 2026-11-25 by [ADR 0048](0048-stop-gate.md) (proposed: the Stop hook fails
+Status: accepted · 2026-10-27 · amended 2026-11-25 by [ADR 0048](0048-stop-gate.md) (the Stop hook fails
 closed once per turn and once per tree, not on every call)
 
 ## Context
