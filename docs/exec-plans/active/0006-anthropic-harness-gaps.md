@@ -66,7 +66,7 @@ nothing (0003 loop prompt), orchestrator and lanes, builder and checker kept apa
 |---|-------|----------------|-------|
 | 0 | Decision | ADR 0046 proposed: what an app-driving evaluator's verdict counts for, agent evals as a drift report, the assumption ledger (amends 0019, 0032, 0039). The stop gate and the frozen-tests rule get their own ADRs with S2 and T1 | done 2026-11-24 |
 | 1 | Evaluator runs the app (A1) | Trial result recorded in ADR 0046 while it is still proposed, then the ADR accepted (result 2026-11-26: bar missed; the owner overrode the outcome, see V1). V5's ADR decided and its sensor built: how a scenario a user sees is proven against the running app; `app-evaluator` confined by hooks and run on demand as an explorer; an accepted finding is a committed journey in `make e2e` | open |
-| 2 | Done gate at stop (A2) | Stopping the main session with a changed tree and a red `make check` is blocked once with the sensor output or, past 15 s, with the request to run it; budget and escape rules hold | open |
+| 2 | Done gate at stop (A2) | Stopping the main session with a changed tree and a red `make check` is blocked once with the sensor output or, past 15 s, with the request to run it; budget and escape rules hold | done 2026-11-27 |
 | 3 | Agent evals (A3) | `make agent-evals` reports hit rate, false positives, run-to-run flips and cost per agent; result appears in the weekly drift issue once TD-38 is paid | open |
 | 4 | Measure and prune (A4, A5) | Every agent, skill, hook and loop prompt has an assumption row, checked by a sensor; each reviewer has a measured `model:` or is folded; stale rows listed weekly | open |
 | 5 | Frozen tests (A6) | A changed or deleted `test-writer` line without a spec change or a later test commit fails `make check-all`; TD-125 paid | open |
@@ -87,14 +87,14 @@ PR; **–** needs none.
   on 2026-11-26, numbers in ADR 0046, bar missed, kept as an explorer by the owner's override; ADR 0046
   accepted 2026-11-29; cases handed to the product's owner and clone removed (owner's statement, 2026-11-29)
 - [x] V5 H e0d2fab, aa705d0 — with `db`, any test traced a scenario a user sees → only a journey or an
-  integration test does, unless it ends with `(unit: <reason>)`; `test-writer` writes them; ADR 0049, proposed
+  integration test does, unless it ends with `(unit: <reason>)`; `test-writer` writes them; ADR 0049, accepted 2026-11-30
   (`specs-tested` 0.03 s → 0.03 s warm on a tree with a spec)
 - [ ] V2 H `app-evaluator` agent file, its hook confinement and a 3 USD cost cap per run
 - [ ] V3 H finding-to-journey rule: `drive-app` skill and `code-reviewer` updated
 - [ ] V4 H wiring: when to run the explorer (`CLAUDE.md`, loop prompts' checker step, PR template line)
 - [x] S1 – 2d78eb2 — Stop-hook behaviour taken from a summary → verified against the hooks reference on
   2026-11-24; `stop_hook_active` tells a repeated stop, so no marker file per session is needed
-- [x] S2 – 93dc5f2 — `.bin/harness stop-gate`, its Stop hook, rule `harness-stop-is-green` and ADR 0048, proposed;
+- [x] S2 – 93dc5f2 — `.bin/harness stop-gate`, its Stop hook, rule `harness-stop-is-green` and ADR 0048, accepted 2026-11-30;
   one stop on 2026-11-25: 0.45 s on a stamped tree (0.2 s before the key held ignored files), 2.6 s (red) and 3.1 s
   (green) on a one-file Go edit with warm caches (both before it), 15.3–15.7 s at the limit (harness edits, cold Go caches)
 - [ ] E1 H eval corpus for `code-reviewer`; case format for product-owned `app-evaluator` cases
@@ -106,7 +106,7 @@ PR; **–** needs none.
 - [ ] M2 H model trial per reviewer, numbers in the ledger (`docs/harness/*` is protected)
 - [ ] M3 H `model:` set, reviewers folded or retired as M2 decides; `CLAUDE.md` trigger list updated
 - [ ] M4 H stale assumption rows in the weekly drift report
-- [x] T1 – ca125d8 — `specs-tests-frozen` in `check-all` and ADR 0047, proposed; time of `make specs-frozen` on
+- [x] T1 – ca125d8 — `specs-tests-frozen` in `check-all` and ADR 0047, accepted 2026-11-30; time of `make specs-frozen` on
   2026-11-25: 0.15 s without test commits, 1.4 s with 5 test commits in 105, 2.1 s with 20 loosened lines
 - [ ] T2 H `pr-review` passes the since-test-commit diff (pays TD-125)
 
@@ -532,3 +532,6 @@ the Go port of `pr-review` (plan 0005), not in the shell script.
   without its leading pipe, a skill without `SKILL.md`) and the rest are named in the rule's "Not seen". The
   adoption probe is green with the new README (b) step 6 edit. `make check` is red on this Mac on
   `ios-tests-pass` only (no Xcode); `check-all` was not run (Docker off).
+- 2026-11-30 — The owner accepted ADRs 0047, 0048 and 0049 as they stand. Phase 2 is done (S2 merged
+  2026-11-27). ADR 0049's question 4 stays "for now" and its red-first check a proposal (TD-179). Phase 5 waits
+  for T2 (TD-125).
