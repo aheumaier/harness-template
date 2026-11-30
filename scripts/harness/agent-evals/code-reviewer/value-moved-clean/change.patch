@@ -1,0 +1,23 @@
+diff --git a/apps/api/internal/platform/health/health.go b/apps/api/internal/platform/health/health.go
+index 5a979a9..a09c67a 100644
+--- a/apps/api/internal/platform/health/health.go
++++ b/apps/api/internal/platform/health/health.go
+@@ -11,6 +11,9 @@ import (
+ 	"github.com/aheumaier/harness-template/apps/api/internal/platform/requestid"
+ )
+ 
++// pingTimeout bounds the database ping of GET /healthz.
++const pingTimeout = 2 * time.Second
++
+ // Pinger is satisfied by *db.Pool.
+ type Pinger interface {
+ 	Ping(ctx context.Context) error
+@@ -31,7 +34,7 @@ func Register(mux *http.ServeMux, db Pinger) {
+ 
+ // GetHealth reports 200 when the database answers within the timeout, 503 otherwise.
+ func (s *Server) GetHealth(ctx context.Context, _ GetHealthRequestObject) (GetHealthResponseObject, error) {
+-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
++	ctx, cancel := context.WithTimeout(ctx, pingTimeout)
+ 	defer cancel()
+ 	if err := s.db.Ping(ctx); err != nil {
+ 		return GetHealth503ApplicationProblemPlusJSONResponse{ServiceUnavailableApplicationProblemPlusJSONResponse{

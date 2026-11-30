@@ -1,0 +1,14 @@
+diff --git a/apps/api/internal/platform/health/health.go b/apps/api/internal/platform/health/health.go
+index 5a979a9..b22ebd3 100644
+--- a/apps/api/internal/platform/health/health.go
++++ b/apps/api/internal/platform/health/health.go
+@@ -24,8 +24,7 @@ var _ StrictServerInterface = (*Server)(nil)
+ // Register mounts the generated routes for this tag on mux.
+ func Register(mux *http.ServeMux, db Pinger) {
+ 	HandlerFromMux(NewStrictHandlerWithOptions(&Server{db: db}, nil, StrictHTTPServerOptions{
+-		RequestErrorHandlerFunc:  problem.RequestError,
+-		ResponseErrorHandlerFunc: problem.ResponseError,
++		RequestErrorHandlerFunc: problem.RequestError,
+ 	}), mux)
+ }
+ 

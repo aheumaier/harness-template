@@ -1,0 +1,20 @@
+fix(api): bound slow clients with write and idle timeouts
+
+## What and why
+
+The server only bounded reading the request headers. A client that reads its response slowly, or keeps an
+idle connection open, held a connection for as long as it liked. This sets a write and an idle timeout on
+the `http.Server`.
+
+## Assumptions
+
+none
+
+## Checklist
+
+- [x] **Contract change** (`api/openapi.yaml`): N
+- [x] **Migration** (`apps/api/db/migrations/`): N
+- [x] **Harness change** (see `scripts/harness/protected-paths.txt`): N
+- [x] **Spec** (`specs/NNN-…/`, spec-kit): not a feature
+- [x] **ADR**: none needed
+- [x] `make check-all` is green locally.

@@ -1,0 +1,13 @@
+diff --git a/apps/api/cmd/api/main.go b/apps/api/cmd/api/main.go
+index a363d8c..d898a1f 100644
+--- a/apps/api/cmd/api/main.go
++++ b/apps/api/cmd/api/main.go
+@@ -58,7 +58,7 @@ func run(ctx context.Context, getenv func(string) string) error {
+ 		return err
+ 	}
+ 
+-	pool, err := db.NewPool(ctx, cfg.DatabaseURL)
++	pool, err := db.NewPool(context.Background(), cfg.DatabaseURL)
+ 	if err != nil {
+ 		return err
+ 	}

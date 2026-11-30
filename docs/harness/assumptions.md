@@ -18,7 +18,7 @@ How to read the columns:
   one names it. `none recorded` means no ADR, trial or incident was found, not that there was no reason.
 - **Last tested**: the last trial that measured the component: date, model id, result and what it compared.
   `never` means no trial has run on the component file itself. Plan 0006's task M2 records the reviewers'
-  runs here.
+  runs on the [eval cases](agent-evals.md) here.
 - **Removal test**: how to find out whether the component can go.
 
 | Component | Assumes | Evidence | Last tested | Removal test |

@@ -161,7 +161,7 @@ func (c *refChecker) comparePin(version, pin *headerField) ([]finding, error) {
 // knownPinFile reports whether file is a clean relative path (no `..`) that git knows (tracked, or untracked
 // and not ignored, as every harness sensor reads the repo).
 func (c *refChecker) knownPinFile(file string) (bool, error) {
-	if filepath.IsAbs(file) || path.Clean(file) != file || file == ".." || strings.HasPrefix(file, "../") {
+	if !isRepoPath(file) {
 		return false, nil
 	}
 	known, err := c.w.gitKnown(c.root, ":(literal)"+file)

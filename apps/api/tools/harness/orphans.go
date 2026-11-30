@@ -3,8 +3,8 @@ package main
 // orphans (repo-no-orphan-scripts, ADR 0031): nothing under scripts/ and no make target exists without a way
 // to run it.
 //
-// Scripts: every git-known file under scripts/ (scripts/harness/fixtures/ and scripts/templates/ excluded) is
-// named by its repo path in a referencer. Referencers are the Makefile, .github/workflows and actions,
+// Scripts: every git-known file under scripts/ (scripts/harness/fixtures/, scripts/harness/agent-evals/ and
+// scripts/templates/ excluded) is named by its repo path in a referencer. Referencers are the Makefile, .github/workflows and actions,
 // .claude/hooks and settings.json (executable: only their code counts, not `#` comments or make help text),
 // .claude/skills and agents and the guides (Markdown outside docs/adr, docs/exec-plans, docs/generated, specs,
 // .specify and fixtures; their whole text counts) and, transitively, every named shell script outside
@@ -212,7 +212,7 @@ func reachScripts(w world, root string, refs []referencer) ([]string, []referenc
 	}
 	var pending []string
 	for _, s := range scripts {
-		if !strings.HasPrefix(s, fixturesDir+"/") && !strings.HasPrefix(s, "scripts/templates/") {
+		if !strings.HasPrefix(s, fixturesDir+"/") && !strings.HasPrefix(s, agentEvalsDir+"/") && !strings.HasPrefix(s, "scripts/templates/") {
 			pending = append(pending, s)
 		}
 	}

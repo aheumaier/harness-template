@@ -1,0 +1,15 @@
+diff --git a/apps/api/cmd/api/routes.go b/apps/api/cmd/api/routes.go
+index 982b7e8..3494e13 100644
+--- a/apps/api/cmd/api/routes.go
++++ b/apps/api/cmd/api/routes.go
+@@ -11,6 +11,10 @@ import (
+ func routes(pool *db.Pool) http.Handler {
+ 	mux := http.NewServeMux()
+ 	health.Register(mux, pool)
++	mux.HandleFunc("GET /version", func(w http.ResponseWriter, _ *http.Request) {
++		w.Header().Set("Content-Type", "application/json")
++		_, _ = w.Write([]byte(`{"version":"dev"}`))
++	})
+ 	// harness:domain-routes (generator marker, keep)
+ 	return mux
+ }

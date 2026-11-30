@@ -1,0 +1,25 @@
+diff --git a/apps/api/cmd/api/main.go b/apps/api/cmd/api/main.go
+index a363d8c..35fbea9 100644
+--- a/apps/api/cmd/api/main.go
++++ b/apps/api/cmd/api/main.go
+@@ -68,6 +68,7 @@ func run(ctx context.Context, getenv func(string) string) error {
+ 		Addr:              cfg.HTTPAddr,
+ 		Handler:           handler(log, authn, routes(pool)),
+ 		ReadHeaderTimeout: 5 * time.Second,
++		IdleTimeout:       120 * time.Second, // above the 60 s idle timeout of the load balancer in front, so the balancer closes first
+ 		BaseContext:       func(net.Listener) context.Context { return ctx },
+ 	}
+ 
+diff --git a/docs/RELIABILITY.md b/docs/RELIABILITY.md
+index 5f09d86..273f290 100644
+--- a/docs/RELIABILITY.md
++++ b/docs/RELIABILITY.md
+@@ -5,7 +5,7 @@
+ - **Context propagation:** every function below `cmd/` receives the request context (rule
+   [go-no-root-context](harness/rules.md#go-no-root-context)); cancellation and deadlines reach Postgres.
+ - **Graceful shutdown:** SIGINT/SIGTERM stop accepting requests and drain for up to 10 s; `ReadHeaderTimeout`
+-  is 5 s.
++  is 5 s and `IdleTimeout` 120 s.
+ - **Health:** `GET /healthz` checks the database and returns a problem with 503 when it is unreachable.
+ - **Migrations** are lint-checked for destructive and locking operations and set `lock_timeout` /
+   `statement_timeout` ([db-safe-locking](harness/rules.md#db-safe-locking)).
