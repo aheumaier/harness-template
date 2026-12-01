@@ -28,7 +28,7 @@ const (
 var (
 	assumptionColumns = []string{"Component", "Assumes", "Evidence", "Last tested", "Removal test"}
 	// assumptionDirs hold one component per file, or per directory under skillsDir.
-	assumptionDirs = []string{".claude/agents", ".claude/hooks", strings.TrimSuffix(skillsDir, "/")}
+	assumptionDirs = []string{agentsDir, ".claude/hooks", strings.TrimSuffix(skillsDir, "/")}
 	// assumptionScope are git pathspecs, in which `*` also matches `/`: the directories whole, every loop prompt,
 	// without spec-kit's skills (as mdSpec in checklinks.go) and the fixtures' planted files.
 	assumptionScope  = append(slices.Clone(assumptionDirs), "*-loop-prompt.md", ":!:"+skillsDir+"speckit-*", ":!:"+fixturesDir+"/*")
