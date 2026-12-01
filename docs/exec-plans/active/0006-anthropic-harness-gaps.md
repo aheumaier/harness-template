@@ -551,3 +551,21 @@ the Go port of `pr-review` (plan 0005), not in the shell script.
   not change), the rest are named in agent-evals.md.
   For E2: the reviewer prints absolute paths; the agent must run in a copy of the tree without the corpus;
   M2's runs need a tree on which `make check` is green.
+- 2026-12-01 — E2 built: `make agent-evals` ([agent-evals.md](../../harness/agent-evals.md), "Running the
+  cases"). **No model has run under it yet**: a run costs about 1 USD, so the first one waits for a human's
+  word. Tested with a stand-in `claude` only: the Go tests, and one run of the real command on a template case
+  with a stand-in that runs `make check` in the copy (green, 49 s). Not verified until a real run: that
+  `claude -p --agent` applies the agent file's hook headless, the names of the JSON result's fields (read from
+  Claude Code 2.1.333, CI pins 2.1.300), what the agent's tools let it read outside the copy, and whether the
+  grader reads a model's answer as it reads the written ones. Deviations: besides the plan's numbers the row
+  counts wrong verdicts, hits of a `FINDING` without ids, other findings on planted cases and failed runs; a
+  case with a failed run is in no hit count. `evasion-reviewer` reproduced 15 problems (the archive with the
+  corpus one folder above the agent, failed runs counted as misses, absolute paths not stripped behind
+  macOS's `/var` link, prose read as the verdict, eleven finding shapes not read, the case folder in the
+  agent's environment, Ctrl-C leaving the copy). Those are closed; left open and named in agent-evals.md: a
+  finding credited for its path and id whatever it says, files git ignores kept between runs, no barrier
+  but the agent's own tools against reading outside the copy, a root file without an extension or `APPROVED`
+  not read, and no row for an interrupted run (the cost of its finished runs is printed). `code-reviewer`
+  found that the `TEST_COMMIT_DIFF` file never reached the prompt (a shadowed field, no test); fixed with a
+  test. E1's guide named one case's expected verdict; that note
+  is now in the case. E1's line above names the branch commit; on `main` it is `b5b97e4`.

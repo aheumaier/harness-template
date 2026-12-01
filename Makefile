@@ -235,6 +235,13 @@ mutation-scores: ## After make mutation: only the score per package, without the
 .PHONY: review-prompt
 review-prompt: ## Prompt of a scheduled review, as drift.yml sends it: make review-prompt REVIEW=security|data-handling|modularity
 	@scripts/harness/scheduled-review.sh prompt "$(REVIEW)"
+# Advisory (ADR 0046): it calls a model for every run, so it needs a key and costs money, and is in neither check
+# nor check-all. Without a key it skips. AGENT is an agent's name or a case folder; MODEL is the model to run the
+# agent on instead of its own; the recipe's shell reads both from the environment, so make never splices them in
+# (an AGENT or MODEL that the calling shell exports counts too). The row goes to .cache/harness/agent-evals.jsonl.
+.PHONY: agent-evals
+agent-evals: $(HARNESS) ## Run each agent eval case twice; hits, findings on clean cases, verdict flips, cost: make agent-evals [AGENT=code-reviewer|<case folder>] [MODEL=<id>]
+	@AGENT_EVALS_MODEL="$$MODEL" $(HARNESS) agent-evals . $${AGENT:+"$$AGENT"}
 
 ##@ Tools
 .PHONY: tools deps
