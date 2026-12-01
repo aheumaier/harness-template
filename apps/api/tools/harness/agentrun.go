@@ -93,7 +93,7 @@ func runClaude(w world, run evalRun, prompt string) claudeResult {
 
 // agentEnv is the environment of an agent's process: the world's without what leads back to the repository or
 // to a case folder, where the answers are. A PATH entry in the repository becomes the copy's, any other variable
-// that names a hidden path is dropped, and so is what make passes down (its flags hold `AGENT=<case folder>`),
+// that names a hidden path is dropped, and so is what make passes down (its flags and `AGENT` hold the case folder),
 // the caller's working directory (it may name the repository through a link) and a session's HARNESS_EDIT, which
 // would open the harness files to the agent. The copy's HEAD is the base.
 func agentEnv(environ []string, run evalRun) []string {
@@ -101,7 +101,7 @@ func agentEnv(environ []string, run evalRun) []string {
 	for _, kv := range environ {
 		name, value, _ := strings.Cut(kv, "=")
 		switch {
-		case slices.Contains([]string{"HARNESS_EDIT", "BASE_REF", "MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "MAKELEVEL", "PWD", "OLDPWD", "INIT_CWD"}, name):
+		case isMakeVar(name), slices.Contains([]string{"HARNESS_EDIT", "BASE_REF", "AGENT", "PWD", "OLDPWD", "INIT_CWD"}, name):
 			continue
 		case name == "PATH":
 			var dirs []string

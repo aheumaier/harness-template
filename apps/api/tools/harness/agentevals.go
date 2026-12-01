@@ -37,7 +37,6 @@ const (
 	evalRunTimeout = 15 * time.Minute // a code-reviewer run took 124 s on average in ADR 0046's trial
 	evalMaxUSD     = "3.00"           // per run; the dearest code-reviewer run of that trial cost 2.47 USD
 	evalRows       = ".cache/harness/agent-evals.jsonl"
-	agentsDir      = ".claude/agents"
 )
 
 var errEvalRunsFailed = errors.New("runs failed")
@@ -94,7 +93,7 @@ func agentEvals(w world, args []string) int {
 	// Under a git hook or `git rebase --exec`, these would turn git in the copy onto the caller's repository.
 	w.environ = slices.DeleteFunc(slices.Clone(w.environ), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
-		return slices.Contains([]string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_PREFIX"}, name)
+		return slices.Contains([]string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX"}, name)
 	})
 	switch err := runAgentEvals(w, args[0], append(args, "")[1]); {
 	case errors.Is(err, errEvalRunsFailed):
@@ -380,7 +379,8 @@ func evalAgent(w world, run evalRun, cases []evalCase) (evalRow, error) {
 	fmt.Fprintf(w.stdout, "%s on %s, %d planted and %d clean cases:\n", run.agent, row.Model, planted, row.CleanCases)
 	fmt.Fprintf(w.stdout, "planted cases hit in both runs: %d, in one: %d, in none: %d, not graded: %d (hits of a FINDING without ids: %d)\n",
 		row.HitBoth, row.HitOne, row.HitNone, planted-row.HitBoth-row.HitOne-row.HitNone, row.IDlessHits)
-	fmt.Fprintf(w.stdout, "wrong verdicts: %d of %d runs; cases whose verdict flipped: %d\n", row.WrongVerdicts, row.Runs, row.VerdictFlips)
+	fmt.Fprintf(w.stdout, "wrong verdicts: %d of %d graded runs; cases whose verdict flipped: %d\n",
+		row.WrongVerdicts, row.Runs-evalRuns*row.FailedCases, row.VerdictFlips)
 	fmt.Fprintf(w.stdout, "findings on clean cases: %d; other findings on planted cases: %d\n", row.CleanFindings, row.OtherFindings)
 	fmt.Fprintf(w.stdout, "failed runs: %d of %d, in %d cases\n", row.FailedRuns, row.Runs, row.FailedCases)
 	fmt.Fprintf(w.stdout, "tokens in %d, out %d; cost %.2f USD; %d s\n", row.InputTokens, row.OutputTokens, row.CostUSD, row.Seconds)

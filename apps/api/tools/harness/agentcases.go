@@ -95,8 +95,8 @@ func (c *agentCase) set(key, value string) error {
 	switch {
 	case key == "AGENT" && !agentNameRE.MatchString(value):
 		return fmt.Errorf("AGENT is an agent's name, as in %s/<name>.md", agentsDir)
-	case key == "TEST_COMMIT_DIFF" && (value != filepath.Base(value) || slices.Contains([]string{".", "..", agentCaseConf}, value)):
-		return fmt.Errorf("TEST_COMMIT_DIFF names a file in the case folder other than %s", agentCaseConf)
+	case key == "TEST_COMMIT_DIFF" && (value != filepath.Base(value) || slices.Contains([]string{".", "..", agentCaseConf, agentCasePR}, value)):
+		return fmt.Errorf("TEST_COMMIT_DIFF names a file in the case folder other than %s and %s", agentCaseConf, agentCasePR)
 	case once[key] != nil && *once[key] != "":
 		return fmt.Errorf("a second %s", key)
 	case once[key] != nil:

@@ -181,7 +181,7 @@ func collectReferencers(w world, root, mk string) ([]referencer, error) {
 		pathspecs []string
 	}{
 		{true, false, []string{".github/workflows", ".github/actions", ".claude/hooks", ".claude/settings.json"}},
-		{false, false, []string{".claude/skills", ".claude/agents"}},
+		{false, false, []string{".claude/skills", agentsDir}},
 		{false, true, []string{"*.md"}},
 	}
 	for _, g := range groups {
