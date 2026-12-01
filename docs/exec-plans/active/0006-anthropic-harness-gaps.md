@@ -100,7 +100,7 @@ PR; **–** needs none.
 - [x] E1 H 6b83eef — no case with a known answer for any agent → nine `code-reviewer` cases (five planted, four
   clean) under `scripts/harness/agent-evals/`, held to the format of `docs/harness/agent-evals.md` by a Go
   test; the format covers product-owned `app-evaluator` cases. No runner yet (E2)
-- [ ] E2 H `.bin/harness agent-evals` and `make agent-evals`
+- [x] E2 H 2c87bfc — no runner → `.bin/harness agent-evals` and `make agent-evals`; no model run yet
 - [ ] E3 H corpora for the other reviewers; weekly run in `drift.yml`
 - [x] M1 – 6b87c40 — no record of what any agent, hook, skill or loop prompt assumes → `docs/harness/assumptions.md`
   with 21 rows and `harness-assumptions-listed` in `make check` (two fixtures). No row has a trial on its own
