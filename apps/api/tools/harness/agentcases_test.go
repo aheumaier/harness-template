@@ -74,7 +74,7 @@ func TestAgentEvalCorpus(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("git ls-files: %s", out)
 	}
-	if _, err := os.Stat(filepath.Join(root, agentEvalsDir)); err != nil && out == "" {
+	if _, err := os.Stat(filepath.Join(root, agentEvalsDir)); err != nil {
 		t.Skipf("no %s: an eval run's copy of the tree leaves the corpus out (docs/harness/agent-evals.md)", agentEvalsDir)
 	}
 	cases := map[string][]string{} // <agent>/<case> → its file names

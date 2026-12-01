@@ -10,7 +10,7 @@ package main
 //	FINDING=<path> [<id>,<id>…]         a finding it should report on that repo path, under any of the ids
 //	                                    (a rule id or principle-<1..7>); without ids any finding on the path
 //	SCENARIO=<NNN>/US<n>-AS<m> <result> for an agent that judges scenarios: PASS, FAIL or NOT EXERCISED
-//	TEST_COMMIT_DIFF=<file>             the file in the case folder to pass as the Test-Writer commit's diff
+//	TEST_COMMIT_DIFF=<file>             the file in the case folder to pass as the diff since the Test-Writer commit
 //
 // A path has at most one FINDING line, and no value begins or ends with white space.
 //
