@@ -22,6 +22,8 @@ const (
 	fixturesDir = "scripts/harness/fixtures"
 	// agentEvalsDir holds the agents' eval cases, one folder per agent and case (agentcases.go, orphans).
 	agentEvalsDir = "scripts/harness/agent-evals"
+	// agentsDir holds the agents' files (assumptions, orphans, agent-cases, agent-evals).
+	agentsDir = ".claude/agents"
 	// ruleIDPattern is a rule id anywhere in a text (agentgrade.go); ruleIDRE is a text that is one.
 	ruleIDPattern = `[a-z][a-z0-9]*(?:-[a-z0-9]+)+`
 )

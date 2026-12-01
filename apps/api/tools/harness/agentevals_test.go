@@ -262,7 +262,7 @@ func TestAgentEvals(t *testing.T) {
 			t.Fatal(err)
 		}
 		w := testWorld(t, &out, path(bin)+string(os.PathListSeparator)+filepath.Join(root, ".bin"), "TMPDIR="+tmp, "ANTHROPIC_API_KEY=sk-test-key",
-			"HARNESS_EDIT=1", "AGENT_EVALS_MODEL=claude-test-1", "MAKEFLAGS= -- AGENT=code-reviewer", "SOME_TOOL_HOME="+root+"/.cache", "OLDPWD=/somewhere", "GIT_DIR="+filepath.Join(root, ".git"))
+			"HARNESS_EDIT=1", "AGENT_EVALS_MODEL=claude-test-1", "MAKEFLAGS= -- AGENT=code-reviewer", "SOME_TOOL_HOME="+root+"/.cache", "OLDPWD=/somewhere", "INIT_CWD=/somewhere", "GNUMAKEFLAGS=-k", "AGENT="+agentEvalsDir+"/code-reviewer/planted", "GIT_DIR="+filepath.Join(root, ".git"))
 		if code := agentEvals(w, []string{root, "code-reviewer"}); code != 0 {
 			t.Fatalf("code %d, output:\n%s", code, out.String())
 		}
@@ -288,8 +288,12 @@ func TestAgentEvals(t *testing.T) {
 		if ls := renameFile(t, bin, "ls"); strings.Contains(ls, "agent-evals") {
 			t.Fatalf("the copy holds the corpus:\n%s", ls)
 		}
-		if log := strings.TrimSpace(renameFile(t, bin, "git")); strings.Contains(log, "\n") {
-			t.Fatalf("the copy has more than one commit, or a remote:\n%s", log)
+		if log := strings.TrimSpace(renameFile(t, bin, "git")); log == "" || strings.Contains(log, "\n") {
+			t.Fatalf("the copy has no commit, more than one, or a remote:\n%s", log)
+		}
+		// The caller's GIT_DIR must not turn the copy's git onto the repository.
+		if _, log := execIn(t, root, nil, "git", "log", "--format=%s"); log != "chore: start\n" {
+			t.Fatalf("the run committed to the repository:\n%s", log)
 		}
 		// Only names are printed: the environment of a test run may hold the developer's secrets.
 		env := renameFile(t, bin, "environ")
@@ -298,7 +302,7 @@ func TestAgentEvals(t *testing.T) {
 		}
 		for kv := range strings.Lines(env) {
 			name, value, _ := strings.Cut(kv, "=")
-			if strings.Contains(value, root) || slices.Contains([]string{"HARNESS_EDIT", "MAKEFLAGS", "SOME_TOOL_HOME", "OLDPWD", "GIT_DIR"}, name) {
+			if strings.Contains(value, root) || slices.Contains([]string{"HARNESS_EDIT", "MAKEFLAGS", "SOME_TOOL_HOME", "OLDPWD", "INIT_CWD", "GNUMAKEFLAGS", "GIT_DIR", "AGENT"}, name) {
 				t.Errorf("the agent's environment holds %s", name)
 			}
 		}
@@ -322,7 +326,7 @@ func TestAgentEvals(t *testing.T) {
 		for _, want := range []string{
 			"planted", "tidy-clean",
 			"planted cases hit in both runs: 0, in one: 1, in none: 0",
-			"wrong verdicts: 1 of 4 runs; cases whose verdict flipped: 1",
+			"wrong verdicts: 1 of 4 graded runs; cases whose verdict flipped: 1",
 			"findings on clean cases: 1",
 			"cost 1.00 USD",
 		} {
@@ -415,7 +419,7 @@ func TestAgentEvals(t *testing.T) {
 		if confs := renameFile(t, bin, "confs"); confs != "" {
 			t.Errorf("the copy holds the answers:\n%s", confs)
 		}
-		for _, want := range []string{"invalid x-api-key ***", "in one: 0, in none: 0, not graded: 1", "failed runs: 1 of 2, in 1 cases"} {
+		for _, want := range []string{"invalid x-api-key ***", "in one: 0, in none: 0, not graded: 1", "wrong verdicts: 0 of 0 graded runs", "failed runs: 1 of 2, in 1 cases"} {
 			if !strings.Contains(out.String(), want) {
 				t.Errorf("report lacks %q:\n%s", want, out.String())
 			}

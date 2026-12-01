@@ -46,9 +46,10 @@ undecided default (check 6) and still says `APPROVE`.
   also `path:71:5`, `path (line 71)`, a Markdown link, a table row, and a line with fewer than three parts.
   A file has a folder or an extension, so `17:50 — make check — green` is none. A `FINDING` is hit when a
   finding line names its path and, where the case lists ids, one of them anywhere after the line number:
-  `principle-7` matches `principle 7`, `Principle-7` and `principles 6 and 7`, a rule id matches itself. The line number is
-  never compared: a correct finding may point at any line of the defect. Reviewers print absolute paths, so
-  the grader strips the root of the tree the agent ran in; a bare file name is read as a path at the root.
+  `principle-7` matches `principle 7`, `Principle-7` and `principles 6 and 7`, a rule id matches itself.
+  The line number is never compared: a correct finding may point at any line of the defect. Reviewers print
+  absolute paths, so the grader strips the root of the tree the agent ran in; a bare file name is read as a
+  path at the root.
 - **Quotes and fenced blocks** are skipped: they show a format or cite a line, they do not report.
 - **A `FINDING` without ids** is hit by any finding on its path, also one about something else in that file.
   This is weaker than ADR 0046's hit (the defect's file and behaviour), so a run reports such hits apart.
@@ -87,6 +88,9 @@ skipped and exits 0.
 | `make agent-evals AGENT=path/to/folder` | the case in that folder, or the cases in its subfolders; the folder may be outside the repository |
 | `make agent-evals MODEL=<model id>` | the agent on that model instead of its own |
 
+An `AGENT` or `MODEL` that the calling shell exports counts as if it were given on the command line; the report
+and the row name the model.
+
 What a run does (`.bin/harness agent-evals`, `apps/api/tools/harness/agentevals.go`):
 
 - **The copy.** It puts the files of `HEAD` into a temporary folder as a repository of its own, without
@@ -114,8 +118,9 @@ What a run does (`.bin/harness agent-evals`, `apps/api/tools/harness/agentevals.
   model and the SHA-256 of the agent's file, so that two rows say whether they ran the same agent.
 - **A failed run** is one without a result or without a verdict line: a timeout, a spent budget, an API error.
   It is counted apart and never as a miss: its case adds to the failed counts only, so every other number
-  (hits, wrong verdicts, flips, findings) is of cases with two answers. The command then exits 1. It exits 2 when it cannot run or is interrupted: no `claude` on the `PATH`, a case that does not
-  parse, a patch that does not apply, a row file that cannot be written.
+  (hits, wrong verdicts, flips, findings) is of cases with two answers. The command then exits 1. It exits 2
+  when it cannot run or is interrupted: no `claude` on the `PATH`, a case that does not parse, a patch that
+  does not apply, a row file that cannot be written.
 
 Limits:
 

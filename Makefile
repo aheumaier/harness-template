@@ -241,7 +241,7 @@ review-prompt: ## Prompt of a scheduled review, as drift.yml sends it: make revi
 # (an AGENT or MODEL that the calling shell exports counts too). The row goes to .cache/harness/agent-evals.jsonl.
 .PHONY: agent-evals
 agent-evals: $(HARNESS) ## Run each agent eval case twice; hits, findings on clean cases, verdict flips, cost: make agent-evals [AGENT=code-reviewer|<case folder>] [MODEL=<id>]
-	@AGENT_EVALS_MODEL="$$MODEL" $(HARNESS) agent-evals . $${AGENT:+"$$AGENT"}
+	@AGENT_EVALS_MODEL="$${MODEL:-}" $(HARNESS) agent-evals . $${AGENT:+"$$AGENT"}
 
 ##@ Tools
 .PHONY: tools deps
