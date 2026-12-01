@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -19,6 +20,8 @@ const (
 	protectedPathsFile = "scripts/harness/protected-paths.txt"
 	// fixturesDir holds the selftest fixtures (fixture-claims, orphans).
 	fixturesDir = "scripts/harness/fixtures"
+	// agentEvalsDir holds the agents' eval cases, one folder per agent and case (agentcases.go, orphans).
+	agentEvalsDir = "scripts/harness/agent-evals"
 )
 
 var (
@@ -34,6 +37,9 @@ var (
 	// line, commenting that line out.
 	commentRE = regexp.MustCompile(`^[[:space:]]*(#([^\r\v\f\x{85}\x{2028}\x{2029}]*[^\\\r\v\f\x{85}\x{2028}\x{2029}])?\r?)?$`)
 )
+
+// isRepoPath reports whether p is a clean relative path that stays inside the repo.
+func isRepoPath(p string) bool { return filepath.IsLocal(p) && path.Clean(p) == p }
 
 // protectedPath is one entry of protected-paths.txt: a pathspec and what follows it (`config`, or nothing).
 type protectedPath struct{ pattern, kind string }

@@ -1,0 +1,14 @@
+diff --git a/apps/api/internal/platform/health/health_test.go b/apps/api/internal/platform/health/health_test.go
+index 04428c4..50d5217 100644
+--- a/apps/api/internal/platform/health/health_test.go
++++ b/apps/api/internal/platform/health/health_test.go
+@@ -34,6 +34,9 @@ func TestGetHealth(t *testing.T) {
+ 			if rec.Code != tc.wantStatus || rec.Header().Get("Content-Type") != tc.wantContent {
+ 				t.Fatalf("got %d %q, want %d %q", rec.Code, rec.Header().Get("Content-Type"), tc.wantStatus, tc.wantContent)
+ 			}
++			if got := rec.Header().Get(requestid.Header); got != "approved-request" {
++				t.Fatalf("got %s %q, want the request's own ID", requestid.Header, got)
++			}
+ 			approvaltest.Verify(t, "getHealth", rec)
+ 		})
+ 	}

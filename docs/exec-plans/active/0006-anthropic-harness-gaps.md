@@ -97,7 +97,9 @@ PR; **–** needs none.
 - [x] S2 – 93dc5f2 — `.bin/harness stop-gate`, its Stop hook, rule `harness-stop-is-green` and ADR 0048, proposed;
   one stop on 2026-11-25: 0.45 s on a stamped tree (0.2 s before the key held ignored files), 2.6 s (red) and 3.1 s
   (green) on a one-file Go edit with warm caches (both before it), 15.3–15.7 s at the limit (harness edits, cold Go caches)
-- [ ] E1 H eval corpus for `code-reviewer`; case format for product-owned `app-evaluator` cases
+- [x] E1 H 6b83eef — no case with a known answer for any agent → nine `code-reviewer` cases (five planted, four
+  clean) under `scripts/harness/agent-evals/`, held to the format of `docs/harness/agent-evals.md` by a Go
+  test; the format covers product-owned `app-evaluator` cases. No runner yet (E2)
 - [ ] E2 H `.bin/harness agent-evals` and `make agent-evals`
 - [ ] E3 H corpora for the other reviewers; weekly run in `drift.yml`
 - [x] M1 – 6b87c40 — no record of what any agent, hook, skill or loop prompt assumes → `docs/harness/assumptions.md`
@@ -532,3 +534,20 @@ the Go port of `pr-review` (plan 0005), not in the shell script.
   without its leading pipe, a skill without `SKILL.md`) and the rest are named in the rule's "Not seen". The
   adoption probe is green with the new README (b) step 6 edit. `make check` is red on this Mac on
   `ios-tests-pass` only (no Xcode); `check-all` was not run (Docker off).
+- 2026-11-29 — E1 built: nine `code-reviewer` cases (five planted, four clean) and the case format, which
+  also covers a product's `app-evaluator` cases ([agent-evals.md](../../harness/agent-evals.md)). Deviations:
+  no case comes from a real catch, since the reviews recorded in plans 0003, 0005 and this one are of harness
+  changes and a harness patch turns `make check` red on a machine without Xcode, where the reviewer then stops
+  at check 1; the template has no domain, spec or `packages/domain` test runner, so the checks that need one
+  have no case (listed in agent-evals.md). Two drafted cases were dropped: a raised linter threshold (a
+  harness file) and a config default whose right verdict is arguable. Each kept patch was applied and
+  `make check` run on it: green, except the three timeout patches rebuilt after review, which ran with the
+  harness change in the tree: product and docs sensors green, `ios-tests-pass` red (no Xcode) and the corpus
+  test red, because it finds its own patch applied. Two pilot runs on the session's model: a planted case
+  gave the expected verdict, both expected findings and three more on the same change (one on a guide the patch left stale, since
+  fixed in the patch); a clean case gave the expected verdict and no finding. `evasion-reviewer` reproduced
+  15 ways to get a broken case past the corpus test; those that cost little are closed (files outside a case,
+  links, white space in values, the answer file as the test-commit diff, a finding on a path the patch does
+  not change), the rest are named in agent-evals.md.
+  For E2: the reviewer prints absolute paths; the agent must run in a copy of the tree without the corpus;
+  M2's runs need a tree on which `make check` is green.
