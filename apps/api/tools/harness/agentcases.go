@@ -25,14 +25,16 @@ import (
 )
 
 const (
-	agentCaseConf  = "case.conf"
-	agentCasePatch = "change.patch"
-	agentCasePR    = "pr.txt"
+	scenarioResults = `PASS|FAIL|NOT EXERCISED`
+	agentCaseConf   = "case.conf"
+	agentCasePatch  = "change.patch"
+	agentCasePR     = "pr.txt"
 )
 
 var (
-	caseScenarioRE  = regexp.MustCompile(`^(` + scenarioIDRE.String() + `) (PASS|FAIL|NOT EXERCISED)$`)
+	caseScenarioRE  = regexp.MustCompile(`^(` + scenarioIDRE.String() + `) (` + scenarioResults + `)$`)
 	casePrincipleRE = regexp.MustCompile(`^principle-[1-7]$`)
+	agentNameRE     = regexp.MustCompile(`^[a-z][a-z0-9-]*$`) // `--agent ../../AGENTS` would name a file outside
 )
 
 // caseFinding is a finding a case expects: on path, under any of ids (none: under any id).
@@ -91,6 +93,8 @@ func parseAgentCase(src []byte) (agentCase, error) {
 func (c *agentCase) set(key, value string) error {
 	once := map[string]*string{"AGENT": &c.agent, "VERDICT": &c.verdict, "TEST_COMMIT_DIFF": &c.testDiff}
 	switch {
+	case key == "AGENT" && !agentNameRE.MatchString(value):
+		return fmt.Errorf("AGENT is an agent's name, as in %s/<name>.md", agentsDir)
 	case key == "TEST_COMMIT_DIFF" && (value != filepath.Base(value) || slices.Contains([]string{".", "..", agentCaseConf}, value)):
 		return fmt.Errorf("TEST_COMMIT_DIFF names a file in the case folder other than %s", agentCaseConf)
 	case once[key] != nil && *once[key] != "":

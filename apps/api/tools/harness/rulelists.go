@@ -20,7 +20,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -59,8 +58,6 @@ var requiredSkips = map[string][]string{
 		"go-structured-logging", "ci-workflows-valid",
 	},
 }
-
-var ruleIDRE = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)+$`)
 
 // ruleListsRepo holds rules.md's rules for checking the lists.
 type ruleListsRepo struct {
