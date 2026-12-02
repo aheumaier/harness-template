@@ -2,7 +2,8 @@
 
 Status: proposed · 2026-11-01 · amends [ADR 0016](0016-tool-supply-chain.md),
 [ADR 0024](0024-size-and-complexity-limits-are-maintainability-sensors.md), [ADR 0042](0042-swift-unit-tests-in-make-check.md) ·
-amended 2026-11-02 by [ADR 0044](0044-ios-ci-on-macos.md) (`build-ios` joins `IOS_XCODE_TARGETS`)
+amended 2026-11-02 by [ADR 0044](0044-ios-ci-on-macos.md) (`build-ios` joins `IOS_XCODE_TARGETS`) ·
+amended 2026-12-02 (swift-format build pinned to `--build-system native`; [TD-183](../exec-plans/tech-debt-tracker.md))
 
 ## Context
 [ADR 0042](0042-swift-unit-tests-in-make-check.md) (the first PR of phase 2 of
@@ -26,6 +27,13 @@ second phase 2 PR. The macOS CI job comes with the third.
   Makefile's `.bin/.tools-stamp` depends on `scripts/swift-format/Package.resolved` too, so a bump installs the
   tools before `lint-ios` or `fmt-check-ios` runs them; swift-format's own stamp names its version, its commit and
   the resolved file's sha256, so a change to any of them rebuilds it.
+  **Amended 2026-12-02:** both `swift build` calls pin `--build-system native`. SwiftPM's new default build
+  system (`swiftbuild`) fails `SessionFailedError`/"Unknown error parsing property list" reproducibly on at
+  least one Swift 6.4.2, command-line-tools-only setup, even with clean SwiftPM and Xcode caches
+  ([swift-package-manager#10874](https://github.com/swiftlang/swift-package-manager/issues/10874)); the
+  identical checkout builds clean with `native`. SwiftPM itself reports `native` as deprecated and scheduled
+  for removal, so this is a tracked, temporary pin, not a settled choice: revisit when the upstream issue is
+  fixed or `native` is actually removed, whichever comes first ([TD-183](../exec-plans/tech-debt-tracker.md)).
 - **A tool built from source is pinned by commit (amends ADR 0016).** ADR 0016 pins a downloaded archive by its
   sha256. A tool with no release binary is pinned by `<TOOL>_COMMIT` (the release tag's commit, which git checks)
   and, for a SwiftPM tool, by a `Package.resolved` the build is held to; a bump updates the version, the commit and
