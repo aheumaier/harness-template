@@ -231,9 +231,16 @@ if harness_stack_has ios && [[ $os == darwin ]]; then
     [[ "$(git -C "$src" rev-parse HEAD)" == "$SWIFT_FORMAT_COMMIT" ]] ||
       not_installed "is not commit $SWIFT_FORMAT_COMMIT (SWIFT_FORMAT_COMMIT)"
     cp "$resolved" "$src/Package.resolved"
-    swift build -q --package-path "$src" -c release --product swift-format --only-use-versions-from-resolved-file ||
+    # --build-system native: SwiftPM's new default ("swiftbuild") fails "Could not initialize build
+    # system ... Unknown error parsing property list" reproducibly on at least one Swift 6.4.2,
+    # command-line-tools-only setup, even with clean SwiftPM/Xcode caches
+    # (swift-package-manager#10874). native is deprecated upstream; revisit when that issue is fixed
+    # or native is removed (TD-183).
+    swift build -q --package-path "$src" -c release --product swift-format \
+      --only-use-versions-from-resolved-file --build-system native ||
       not_installed "did not build"
-    mv "$(swift build --package-path "$src" -c release --show-bin-path)/swift-format" "$BIN/swift-format" ||
+    mv "$(swift build --package-path "$src" -c release --show-bin-path --build-system native)/swift-format" \
+      "$BIN/swift-format" ||
       not_installed "built, but could not be moved to .bin"
     rm -rf "${src:?}"
     stamp swift-format "$pin"
