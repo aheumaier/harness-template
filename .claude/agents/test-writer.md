@@ -95,6 +95,7 @@ against the implementer's code.
   never one computed with the code under test, and errors with `errors.Is` (Go), the parsed error (TS) or
   `#expect(throws: <the error value>)` (Swift). An
   error case asserts the zero result only when spec or plan says what it is.
+- If the test would still pass when every function returned nothing, throw it out.
 - No expectation the spec does not state (which error wins when two inputs are invalid, say). If the spec is
   silent on a case you think matters, list it in your reply as a spec question instead of deciding it.
 - Never declare a name plan.md pins, in any file, a `_test.go` stub included.

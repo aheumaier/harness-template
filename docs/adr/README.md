@@ -2,7 +2,8 @@
 
 Short records: context, decision, consequences. One file per decision, numbered, never rewritten —
 supersede with a new ADR. A proposed ADR may be amended in place with a dated note; an accepted ADR changes
-only through a new ADR. Architectural PRs link an ADR in the PR template.
+only through a new ADR. A new ADR may supersede part of an older one: the older one's status names the part and
+the new ADR, and the rest of it stands. Architectural PRs link an ADR in the PR template.
 
 | ADR | Title | Status |
 |-----|-------|--------|
@@ -25,10 +26,10 @@ only through a new ADR. Architectural PRs link an ADR in the PR template.
 | [0017](0017-per-worktree-observability-stack.md) | One pinned grafana/otel-lgtm container per worktree is the observability stack (amends 0008) | accepted |
 | [0018](0018-http-and-db-instrumentation.md) | HTTP and database instrumentation through otelhttp and otelpgx (amends 0002) | accepted |
 | [0019](0019-inferential-sensors-are-advisory.md) | Inferential sensors are advisory; a finding class seen twice becomes a computational rule | accepted |
-| [0020](0020-test-coverage-is-a-trend.md) | Test coverage is a trend, never a gate | accepted |
+| [0020](0020-test-coverage-is-a-trend.md) | Test coverage is a trend, never a gate | accepted, partly superseded by 0051 (proposed) |
 | [0021](0021-telemetry-export-over-otlp-http.md) | Telemetry leaves the process over OTLP/HTTP, one exporter per signal (amends 0002, 0018) | accepted |
 | [0022](0022-approved-api-responses.md) | Handler tests pin API responses to approved files, checked against the contract | accepted |
-| [0023](0023-mutation-testing-is-a-drift-report.md) | Mutation testing is a weekly drift report, never a gate (extends 0020) | accepted |
+| [0023](0023-mutation-testing-is-a-drift-report.md) | Mutation testing is a weekly drift report, never a gate (extends 0020) | accepted, partly superseded by 0051 (proposed) |
 | [0024](0024-size-and-complexity-limits-are-maintainability-sensors.md) | Size and complexity limits are maintainability sensors, not style (amends core belief 3) | accepted |
 | [0025](0025-browser-e2e-is-the-nfr-b2-sensor.md) | Browser e2e is the NFR-B2 sensor; its browser is installed only where e2e runs | accepted |
 | [0026](0026-template-sync-is-a-drift-report.md) | Template sync is a weekly drift report that never applies anything | accepted |
@@ -56,3 +57,4 @@ only through a new ADR. Architectural PRs link an ADR in the PR template.
 | [0048](0048-stop-gate.md) | A session that stops on an unchecked or red tree is held back once (amends 0013, 0045) | accepted |
 | [0049](0049-user-seen-scenarios-are-traced-by-tests-that-run-the-app.md) | Scenarios a user sees are traced by tests that run the app (amends 0036, 0039) | accepted |
 | [0050](0050-the-dependency-rule-is-the-center-of-the-layer-rules.md) | The dependency rule is the center of the layer rules: a `repo` layer implements the ports `service` declares (amends 0002, 0003, 0027, 0028) | proposed |
+| [0051](0051-crap-and-mutation-gates.md) | CRAP and the mutants in a change are gates (supersedes part of 0020 and 0023) | proposed |

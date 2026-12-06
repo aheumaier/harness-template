@@ -1,4 +1,5 @@
-# Harness file (protected): what make mutation measures in apps/api (docs/adr/0023-mutation-testing-is-a-drift-report.md).
+# Harness file (protected): what make mutation (docs/adr/0023-mutation-testing-is-a-drift-report.md) and make mutation-gate
+# (docs/adr/0051-crap-and-mutation-gates.md) measure in apps/api.
 # harness mutation (apps/api/tools/harness/mutation.go) passes it with --config, so gremlins reads no other config file, and unsets every
 # GREMLINS_* variable, which would override it. Every key gremlins v0.6.0 reads is set; the mutants are its
 # defaults, made explicit.
@@ -11,7 +12,7 @@ unleash:
   tags: ""
   coverpkg: ""
   dry-run: false
-  # A trend, never a gate: no threshold.
+  # No threshold: the report is a trend, and the gate judges each mutant on an added line itself.
   threshold:
     efficacy: 0
     mutant-coverage: 0

@@ -90,6 +90,28 @@ func TestIntegrityCheck(t *testing.T) {
 			"d.swift:1: " + swiftFormat + " is never allowed [harness-suppression-reason]",
 			"d.swift:2: " + swiftFormat + " is never allowed [harness-suppression-reason]",
 		}},
+		{"never accepts what turns the CRAP or mutation gate off, even with a reason", func(t *testing.T, own string) string {
+			add(t, own, "e.ts", "/* v"+"8 ignore next */ reason: x (rule: code-crap)", "/* istanbu"+"l ignore if */",
+				"// the v8 engine does not ignore it", "x = 1 // line 2")
+			add(t, own, "f.go", "//gocyclo"+":ignore reason: x (rule: code-crap)", "//line"+" other.go:1", "/*line"+" other.go:1*/ var x = 1")
+			add(t, own, "g.tsx", "// Stryker"+" disable next-line all: reason: x (rule: test-mutants-killed)")
+			// Node's own hint, a no-break space, a hint split over lines, and go-crap's own directive.
+			add(t, own, "h.ts", "/* node:coverag"+"e ignore next */", "/* v"+"8\u00a0ignore if */", "x = 1 /* c"+"8", "", "ignore next */")
+			add(t, own, "i.go", "//go-crap"+":ignore")
+			gitT(t, own, "add", "-A")
+			return ""
+		}, false, []string{
+			"e.ts:1: v" + "8 ignore is never allowed [harness-suppression-reason]",
+			"e.ts:2: istanbu" + "l ignore is never allowed [harness-suppression-reason]",
+			"f.go:1: gocyclo" + ":ignore is never allowed [harness-suppression-reason]",
+			"f.go:2: //line is never allowed [harness-suppression-reason]",
+			"f.go:3: /*line is never allowed [harness-suppression-reason]",
+			"g.tsx:1: Stryker" + " disable is never allowed [harness-suppression-reason]",
+			"h.ts:1: node:coverag" + "e ignore is never allowed [harness-suppression-reason]",
+			"h.ts:2: v" + "8 ignore is never allowed [harness-suppression-reason]",
+			"h.ts:3: c" + "8 ignore is never allowed [harness-suppression-reason]",
+			"i.go:1: go-crap" + ":ignore is never allowed [harness-suppression-reason]",
+		}},
 		{"flags SQL, staticcheck, inline eslint, workflow and SwiftLint suppressions without a reason", func(t *testing.T, own string) string {
 			add(t, own, "m.sql", "-- atlas"+":nolint DS103", "-- squawk"+"-ignore ban-drop-column")
 			add(t, own, "y.go", "//lint"+":ignore SA1019 old api", "//lint"+":file-ignore U1000 generated elsewhere")

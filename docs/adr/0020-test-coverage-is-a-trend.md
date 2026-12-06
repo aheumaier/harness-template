@@ -1,6 +1,6 @@
 # ADR 0020: Test coverage is a trend, never a gate
 
-Status: accepted · 2026-10-28
+Status: accepted · 2026-10-28 · partly superseded 2026-12-06 by [ADR 0051](0051-crap-and-mutation-gates.md) (proposed), its "No threshold anywhere" part (CRAP ≤ 10 per function, which weighs coverage, is a gate in `make check`; coverage as a number stays a trend)
 
 ## Context
 Exec plan 0003 (P2.5) asks for test coverage per package. Nothing reports it today, so a package whose

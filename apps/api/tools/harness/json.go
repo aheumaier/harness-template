@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 )
@@ -30,4 +31,13 @@ func pointer(v any, ptr string) any {
 		}
 	}
 	return v
+}
+
+// jsonOf is v as json, for an error message: pointers print as their values, not addresses.
+func jsonOf(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(b)
 }

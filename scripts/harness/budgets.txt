@@ -23,6 +23,20 @@ swift-test 3000 NFR-H5
 # no row: it runs only where Xcode is selected (the macOS CI job), and the default applies.
 swiftlint 2000 NFR-H5
 swift-format 2000 NFR-H5
+# make crap (code-crap, ADR 0051), HARNESS_SCOPE=full, 2026-12-06, Apple Silicon. go-crap scores the profile make
+# test-go just wrote: 0.24 s for apps/api, and 0.23-0.27 s for go-crap-integration in check-all. crap-typescript runs
+# each workspace's Vitest with coverage itself: 1.7 s for apps/web and packages/api-client (about 0.8 s each, TD-188),
+# 2.5-2.9 s once packages/domain had Vitest too (three workspaces, the row set with that margin).
+go-crap 1000 NFR-H5
+go-crap-integration 1000 NFR-H7
+crap-typescript 4000 NFR-H5
+# make mutation-gate (test-mutants-killed, ADR 0051), in make check-all, 2026-12-06, Apple Silicon, load avg 3-4:
+# 12.0 s on the CRAP split's diff (4 Go files, 39 mutants; gremlins mutates whole files and took 8.7 s), 11.0 s
+# with one added App.tsx line on top (Stryker on the added lines; 11.5 s with its incremental file). After the
+# review's fixes (cmd/api/main.go no longer mutated): 10.4 s, and 12.4 s with an added App.tsx line. CI is not
+# measured (TD-200). It grows with the Go files a change touches; the row warns well before NFR-H7's 10 minutes for
+# all of check-all.
+mutation-gate 60000 NFR-H7
 # make build-ios (xcodebuild of the XcodeGen app, ADR 0044) in the macOS CI job check-ios: 15.4 s (2026-11-04,
 # 8030ca5) and 16.7 s (2026-11-05, 360b672), HARNESS_SCOPE=full, from the job's harness-timings-check-ios
 # artifact; 4.7-6.0 s locally (2026-11-02, Apple Silicon, Xcode selected). No report reads that artifact yet (TD-163).
