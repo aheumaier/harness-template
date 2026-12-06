@@ -3,12 +3,13 @@
 #
 #   scripts/new-domain.sh <name>        (make new-domain NAME=<name>)
 #
-# Creates apps/api/internal/<name>/{model,store,service,api} (+ AGENTS.md, CLAUDE.md), db/queries/<name>.sql, an empty
-# migration, an OpenAPI tag + stub operation (GET /<kebab>/status) + schema, a sqlc.yaml entry, the route
+# Creates apps/api/internal/<name>/{model,service,repo,store,api} (+ AGENTS.md, CLAUDE.md), db/queries/<name>.sql,
+# an empty migration, an OpenAPI tag + stub operation (GET /<kebab>/status) + schema, a sqlc.yaml entry, the route
 # registration in cmd/api/routes.go and a docs/QUALITY.md row; then runs `make gen fmt gen-schema-doc`.
-# Each domain starts with three passing tests (NFR-B1): service (fake store), handler (strict server +
-# httptest) and integration (-tags=integration, real Postgres). Every generated file and insertion is a
-# template in scripts/templates/new-domain/. Insertions go before `harness:domain-*` / `harness:quality-rows`
+# repo implements the Storage port that service declares, on the generated store. Each domain starts with three
+# passing tests (NFR-B1): service (fake port), handler (strict server + httptest) and integration
+# (-tags=integration, real Postgres). Every generated file and insertion is a template in
+# scripts/templates/new-domain/. Insertions go before `harness:domain-*` / `harness:quality-rows`
 # markers. Undo before committing (restores only what it wrote; printed with the real paths at the end):
 #   git checkout -- apps/api/cmd/api/routes.go api/openapi.yaml apps/api/sqlc.yaml docs/QUALITY.md \
 #     apps/api/db/migrations/atlas.sum docs/generated packages/api-client/src/gen
@@ -77,7 +78,7 @@ insert() {
 for t in "$TEMPLATES"/*.tmpl; do render "${t##*/}" >/dev/null; done
 
 D="apps/api/internal/$name"
-mkdir -p "$D/model" "$D/service" "$D/api" "$D/store" apps/api/db/queries
+mkdir -p "$D/model" "$D/service" "$D/repo" "$D/api" "$D/store" apps/api/db/queries
 
 # --- Go layers and their tests (NFR-B1) ---------------------------------------------------------------
 render AGENTS.md.tmpl >"$D/AGENTS.md"
@@ -86,6 +87,7 @@ render model.go.tmpl >"$D/model/model.go"
 render queries.sql.tmpl >apps/api/db/queries/"$name".sql
 render service.go.tmpl >"$D/service/service.go"
 render service_test.go.tmpl >"$D/service/service_test.go"
+render repo.go.tmpl >"$D/repo/repo.go"
 render oapi-codegen.yaml.tmpl >"$D/api/oapi-codegen.yaml"
 render api.go.tmpl >"$D/api/api.go"
 render api_test.go.tmpl >"$D/api/api_test.go"

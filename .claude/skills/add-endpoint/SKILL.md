@@ -19,6 +19,8 @@ description: Add or change an HTTP operation spec-first (OpenAPI â†’ make gen â†
 4. The build now fails until the new `StrictServerInterface` method exists: implement it in
    `internal/<domain>/api/api.go`, delegating to a `service` method (add one if needed, with its unit test).
    Map service errors to the problem responses you declared; do not invent undeclared status codes.
-5. Data access: add a query to `apps/api/db/queries/<domain>.sql` and `make gen` (schema changes: `add-migration` skill).
+5. Data access: add a query to `apps/api/db/queries/<domain>.sql` and `make gen` (schema changes: `add-migration` skill),
+   then add the method the service needs to its `Storage` interface and implement it in `internal/<domain>/repo`,
+   mapping the generated rows to `model` types. The service never imports `store` or `repo`.
 6. Frontend: use the generated hook (`use<OperationId>`) from `@harness-template/api-client`; show errors via `problemOf`.
 7. `make check`, then `make check-all` before the PR. Tick "contract change: Y" in the PR template.

@@ -199,14 +199,40 @@ be guarding a mistake agents stopped making, or it may be dead.
 
 ## 4. The layer rule
 
-Each backend domain is `internal/<domain>/{model,store,service,api}`, depending one way only:
-`model ← store ← service ← api`. `platform` is shared plumbing and imports no domain. Another domain may use
-your `service` or `model`, never your `store` or `api`. The frontend mirrors this: `packages/domain` is pure
-TypeScript, only `packages/api-client` talks HTTP, apps never import each other
-([ARCHITECTURE.md](../ARCHITECTURE.md#layers)).
+One principle: **source dependencies point inward to the domain**
+([ADR 0050](adr/0050-the-dependency-rule-is-the-center-of-the-layer-rules.md)). Each backend domain is
+`internal/<domain>/{model,service,repo,store,api}`. `model` holds the domain types. `service` holds the use cases
+and declares, as Go interfaces, what it needs from the outside (its ports, such as `service.Storage`). `repo`
+implements those interfaces on top of `store`, the code sqlc generates from the SQL queries, and turns database
+rows into `model` types. `api` turns HTTP requests into `service` calls. `service` never imports `store`, `repo`
+or `platform/db`. `platform` is shared plumbing and imports no domain. Another domain may use your `service` or
+`model`, never your `repo`, `store` or `api`. The frontend mirrors this: `packages/domain` is pure TypeScript,
+only `packages/api-client` talks HTTP, apps never import each other ([ARCHITECTURE.md](../ARCHITECTURE.md#layers)).
 
 **Why.** Agents put code where it is easiest to write. Without a sensor, SQL ends up in handlers and HTTP status
-codes in services within a few features.
+codes in services within a few features. A list of allowed imports tells an agent what passes, not where new
+code belongs; the one principle does: put it where its imports point inward.
+
+**Domains made before 2026-12-06.** The template's generator used to let `service` import `store`. After you
+sync the template, each such domain fails `make arch-go` (rule `go-layers`). Choose one way out:
+
+1. **Add a `repo` package to each domain** (recommended). In `service`, rename the small interface over the
+   generated queries to an exported `Storage` and write its methods with `model` or plain types, not database
+   rows. Add `internal/<domain>/repo/repo.go`: a `Repo` built by `New(pool *db.Pool)`, one method per `Storage`
+   method that calls the generated query and converts its rows, and the line
+   `var _ service.Storage = (*Repo)(nil)`, which fails to compile when the two drift apart. The template's
+   `scripts/templates/new-domain/repo.go.tmpl` shows the shape. Wire it as `service.New(repo.New(pool))` in
+   `cmd/api/routes.go` and in the integration test, and give the unit tests a fake `Storage`.
+2. **Not yet.** In your copy of `apps/api/.go-arch-lint.yml`, keep `store` in `service.mayDependOn` until every
+   domain has its `repo`. Add a `# declined apps/api/.go-arch-lint.yml: <why>` line to `.harness-version` so
+   [template sync](../README.md#keeping-up-with-the-template) does not report it every week, and a row in your tech-debt
+   tracker. The file is protected, so this edit needs the `harness-change-approved` label. Domains made by the new
+   generator follow the rule from the start.
+
+A `service` or `api` that imports `platform/db` or pgx now fails `make lint-go` (rule `go-db-only-in-store`):
+move that code into the domain's `repo`. An import of another domain's layer other than `service` or `model`
+(`orders` importing `billing/events`) now fails `make lint-go` (rule `go-domain-isolation`), and cannot be
+declined: move what is shared into `billing/service` or `billing/model`, or into `platform`.
 
 **Sensors here.**
 
@@ -228,9 +254,10 @@ and "HTTP only in api", use `spaze/phpstan-disallowed-calls` to ban `PDO`, `DB::
 controllers. Cross-domain isolation (the `domainiso` equivalent) is a Deptrac collector or a small custom
 PHPStan rule. In Laravel, also ban facades in the domain layer; they are hidden globals.
 
-**.NET.** The strongest sensor is the compiler: one project per layer (`Billing.Model`, `Billing.Store`,
-`Billing.Service`, `Billing.Api`) with `ProjectReference`s only in the allowed direction, and service projects
-that do not reference `Microsoft.AspNetCore.App`. Where you keep one project, use
+**.NET.** The strongest sensor is the compiler: one project per layer (`Billing.Model`, `Billing.Service`,
+`Billing.Repo`, `Billing.Store`, `Billing.Api`) with `ProjectReference`s only in the allowed direction (`Repo`
+references `Service` to implement its interfaces; `Service` references neither `Repo` nor `Store`), and service
+projects that do not reference `Microsoft.AspNetCore.App`. Where you keep one project, use
 [NetArchTest](https://github.com/BenMorris/NetArchTest) or [ArchUnitNET](https://github.com/TNG/ArchUnitNET)
 as unit tests, and `Microsoft.CodeAnalysis.BannedApiAnalyzers` with a `BannedSymbols.txt` per project for the
 depguard and noctxroot equivalents (for example, ban `CancellationToken.None` outside `Program.cs`, and

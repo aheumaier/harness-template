@@ -13,11 +13,11 @@ import (
 	"__MOD__/internal/platform/requestid"
 )
 
-// fakeQueries stands in for store.Queries: the handler runs through the generated strict server and the
+// fakeStorage implements service.Storage: the handler runs through the generated strict server and the
 // real service, without Postgres.
-type fakeQueries struct{ err error }
+type fakeStorage struct{ err error }
 
-func (f fakeQueries) Ping(context.Context) (int32, error) { return 1, f.err }
+func (f fakeStorage) Ping(context.Context) error { return f.err }
 
 // get sends GET path through requestid.Middleware (as cmd/api does) to the domain's routes.
 func get(t *testing.T, svc *service.Service, path string) *httptest.ResponseRecorder {
@@ -49,12 +49,12 @@ func wantStatusOK(t *testing.T, rec *httptest.ResponseRecorder) {
 }
 
 func TestGet__PASCAL__Status_OK(t *testing.T) {
-	wantStatusOK(t, get(t, service.New(fakeQueries{}), "/__KEBAB__/status"))
+	wantStatusOK(t, get(t, service.New(fakeStorage{}), "/__KEBAB__/status"))
 }
 
-// A failing store is a 503 problem whose instance names the request (components.schemas.Problem).
+// Failing storage is a 503 problem whose instance names the request (components.schemas.Problem).
 func TestGet__PASCAL__Status_StorageDown(t *testing.T) {
-	rec := get(t, service.New(fakeQueries{err: errors.New("connection refused")}), "/__KEBAB__/status")
+	rec := get(t, service.New(fakeStorage{err: errors.New("connection refused")}), "/__KEBAB__/status")
 	wantResponse(t, rec, http.StatusServiceUnavailable, "application/problem+json")
 	var p api.Problem
 	if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil {

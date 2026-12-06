@@ -23,9 +23,11 @@ Also: `make dev` (API + web for this worktree), `make db-reset`, `make fmt`, `ma
 
 ## Layer rule
 
-Each backend domain is `internal/<domain>/{model,store,service,api}` and depends one way only:
-`model ← store ← service ← api`; `platform` is shared plumbing and imports no domain.
-Another domain may use your `service` or `model`, never your `store` or `api`.
+Source dependencies point inward to the domain ([ADR 0050](docs/adr/0050-the-dependency-rule-is-the-center-of-the-layer-rules.md)).
+Each backend domain is `internal/<domain>/{model,service,repo,store,api}`: `service` uses `model` and declares
+its ports (`service.Storage`); `repo` implements them on the generated `store`; `api` calls `service`.
+`service` never imports `store`, `repo` or `platform/db`; `platform` is shared plumbing and imports no domain.
+Another domain may use your `service` or `model`, never your `repo`, `store` or `api`.
 
 The frontend mirrors this: `packages/domain` is pure TS (no React, no browser APIs); only
 `packages/api-client` talks HTTP; apps never import each other. Details: [ARCHITECTURE.md](ARCHITECTURE.md#layers).

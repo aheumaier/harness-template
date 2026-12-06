@@ -1,0 +1,27 @@
+// Package repo is the __NAME__ domain's persistence adapter: it implements service.Storage on the generated
+// store package and maps sqlc rows to model types, so no other layer sees them. It may import model, store,
+// service and platform, never api.
+package repo
+
+import (
+	"context"
+
+	"__MOD__/internal/__NAME__/service"
+	"__MOD__/internal/__NAME__/store"
+	"__MOD__/internal/platform/db"
+)
+
+// Repo implements service.Storage. It holds the pool as well as the queries, so a method can run several
+// queries in one transaction (store.Queries.WithTx).
+type Repo struct {
+	pool *db.Pool
+	q    *store.Queries
+}
+
+var _ service.Storage = (*Repo)(nil)
+
+// New returns a Repo over pool (cmd/api passes the shared pool).
+func New(pool *db.Pool) *Repo { return &Repo{pool: pool, q: store.New(pool)} }
+
+// Ping runs the generated stub query and drops its row. Replace it with the real port's methods.
+func (r *Repo) Ping(ctx context.Context) error { _, err := r.q.Ping(ctx); return err }

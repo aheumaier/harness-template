@@ -9,7 +9,8 @@ Code is read far more often than it is written, and most readers here are agents
 yesterday. Prefer what an agent can understand from the repo alone: explicit wiring over DI magic,
 generated code over reflection, one obvious place per kind of code, sensor output that names the file,
 the rule and the fix. *Consequences:* `make` is the single entry point; `run.sh` prints the remediation;
-each domain has the same four layers and its own short AGENTS.md.
+each domain has the same five layers, whose imports point inward to the domain
+([ADR 0050](../adr/0050-the-dependency-rule-is-the-center-of-the-layer-rules.md)), and its own short AGENTS.md.
 
 ## 2. Parse at boundaries
 

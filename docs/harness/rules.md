@@ -21,25 +21,25 @@ whose `fixture.conf` tests that rule, or says `none (<reason>)` ([rules-fixture-
 ## Go (apps/api)
 
 ### go-layers
-- **Rule:** Per domain `model → store → service → api`. store may import model; service may import model, store, platform; api may import model, service, platform; platform imports no domain.
-- **Why:** Keeps transport, business logic and persistence independently replaceable and testable; gives agents one place to put each kind of code.
+- **Rule:** Source dependencies point inward to the domain ([ADR 0050](../adr/0050-the-dependency-rule-is-the-center-of-the-layer-rules.md)). Per domain: model imports only model; service may import model, service, platform (not store or repo; `platform/db` is denied by [go-db-only-in-store](#go-db-only-in-store)) and declares the ports it needs; repo, the persistence adapter, may import model, store, repo, service, platform and implements those ports over the generated store; store may import model, store; api may import model, service, api, platform; cmd wires them; platform imports no domain.
+- **Why:** Keeps transport, business logic and persistence independently replaceable and testable: a service tested with a fake port needs no database; gives agents one place to put each kind of code.
 - **Sensor:** `go-arch-lint` (`apps/api/.go-arch-lint.yml`), `make arch-go`.
-- **Remediation:** Move the code to the layer that is allowed to own it (see ARCHITECTURE.md#layers); a service must not import api, a store must not import service, platform must not import any domain.
-- **Fixture:** `fixtures/go-layers-service-imports-api`, `fixtures/go-layers-platform-imports-domain` · Status: seed
+- **Remediation:** Move the code to the layer that is allowed to own it (see ARCHITECTURE.md#layers); a service must not import api, store or repo (declare a port and implement it in repo), a store must not import service, platform must not import any domain.
+- **Fixture:** `fixtures/go-layers-service-imports-api`, `fixtures/go-layers-platform-imports-domain`, `fixtures/go-layers-service-imports-store` · Status: seed
 
 ### go-domain-isolation
-- **Rule:** `<layer dir>/<a>/**` must not import `<layer dir>/<b>/store` or `<layer dir>/<b>/api`, where `<layer dir>` is `LAYER_GLOB` in `scripts/harness/layout.env` without its `/*/*` (template: `internal`).
+- **Rule:** `<layer dir>/<a>/**` may import only `<layer dir>/<b>/service` and `<layer dir>/<b>/model` of another domain `<b>`, where `<layer dir>` is `LAYER_GLOB` in `scripts/harness/layout.env` without its `/*/*` (template: `internal`). Every other layer (store, repo, api, and any layer added later) is private to its domain: the list is an allowlist, so a new layer fails closed ([ADR 0050](../adr/0050-the-dependency-rule-is-the-center-of-the-layer-rules.md)).
 - **Why:** A domain's storage and HTTP surface are private; coupling to them makes domains impossible to split or change independently.
-- **Sensor:** custom analyzer `domainiso` (`apps/api/tools/analyzers/domainiso`) via golangci-lint, `make lint-go`. It reads only `LAYER_GLOB` and fails closed: without `layout.env`, without `LAYER_GLOB` or with a glob that is not `<dir>[/<dir>…]/*/*` it reports an error instead of passing ([harness-layout-valid](#harness-layout-valid)).
-- **Remediation:** Call the other domain's service (or use its model types) instead of its store or api package.
-- **Fixture:** `fixtures/go-domain-isolation` · Status: seed
+- **Sensor:** custom analyzer `domainiso` (`apps/api/tools/analyzers/domainiso`) via golangci-lint, `make lint-go`. It reads only `LAYER_GLOB` and fails closed: without `layout.env`, without `LAYER_GLOB` or with a glob that is not `<dir>[/<dir>…]/*/*` it reports an error instead of passing ([harness-layout-valid](#harness-layout-valid)). It reads import paths below the module path and takes the first `<layer dir>` in them, so a Go `internal/` directory nested under a layer stays in its domain. A domain's root package (`internal/<a>`, no layer) is go-arch-lint's job, which reports it as not attached. Not caught, so for review: a `_test.go` file in such a root package (go-arch-lint skips test files, and domainiso sees no layer); a directory under `platform` named like a layer (`internal/platform/api`) is skipped by domainiso and treated by go-arch-lint as that layer, so it can import another domain's private layers ([TD-185](../exec-plans/tech-debt-tracker.md)).
+- **Remediation:** Call the other domain's service (or use its model types) instead of its store, repo or api package.
+- **Fixture:** `fixtures/go-domain-isolation`, `fixtures/go-domain-isolation-repo` · Status: seed
 
 ### go-db-only-in-store
-- **Rule:** `github.com/jackc/pgx/**` and `database/sql` may only be imported in `internal/*/store` and `internal/platform`.
-- **Why:** SQL lives in sqlc queries, reviewed and linted in one place; services stay testable without a database.
-- **Sensor:** golangci-lint `depguard` rule `db-only-in-store`, `make lint-go`.
-- **Remediation:** Add a query to `apps/api/db/queries/<domain>.sql`, run `make gen`, and call the generated store method from the service; refer to the pool as `db.Pool` from platform.
-- **Fixture:** `fixtures/go-db-only-in-store` · Status: seed
+- **Rule:** `github.com/jackc/pgx/**` (its SQL types such as `pgtype` included) may only be imported in `internal/*/store`, `internal/*/repo` and `internal/platform/db`; `database/sql` only in `internal/*/store` and `internal/platform/db`; `internal/platform/db` (whose `db.Pool` is the pgx pool) not in `internal/*/model`, `internal/*/service`, `internal/*/api` (api tests excepted: the integration test wires a real pool) or another `internal/platform` package (which could re-export the pool). These three are checked anywhere under model, service and api, so a `repo/` directory nested under `service/` gets no exemption ([ADR 0050](../adr/0050-the-dependency-rule-is-the-center-of-the-layer-rules.md)).
+- **Why:** SQL lives in sqlc queries, reviewed and linted in one place; repo maps their rows to model types, so services stay testable without a database.
+- **Sensor:** golangci-lint `depguard` rules `db-only-in-store`, `db-repo-no-database-sql`, `db-only-through-repo` (pgx and `database/sql`, tests included) and `db-pool-only-in-repo` (`platform/db`, api tests excepted, other platform packages included), `make lint-go`. Not caught, so for review: a file with a build constraint that excludes `integration` (`//go:build !integration`) is not linted at all, since lint-go runs with that tag ([TD-184](../exec-plans/tech-debt-tracker.md)); raw SQL through pgx inside repo (`pool.Exec(ctx, "…")`, allowed so repo can hold the pool and open a transaction), which skips sqlc and its lint.
+- **Remediation:** Add a query to `apps/api/db/queries/<domain>.sql`, run `make gen`, and call the generated store method from `internal/<domain>/repo`, which implements a port the service declares; only repo and cmd take the pool (`db.Pool` from platform).
+- **Fixture:** `fixtures/go-db-only-in-store`, `fixtures/go-db-service-imports-pgtype`, `fixtures/go-db-service-imports-platform-db`, `fixtures/go-db-repo-imports-database-sql`, `fixtures/go-db-api-imports-platform-db`, `fixtures/go-db-service-nested-repo`, `fixtures/go-db-platform-imports-pgx`, `fixtures/go-db-api-test-imports-pgx`, `fixtures/go-db-platform-reexports-pool` · Status: seed
 
 ### go-http-only-in-api
 - **Rule:** `net/http` may only be imported in `internal/*/api`, `internal/platform` and `cmd`.

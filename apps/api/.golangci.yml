@@ -48,7 +48,7 @@ linters:
         description: "context.Background/TODO only in cmd/ and tests (rules.md#go-no-root-context)"
       domainiso:
         type: module
-        description: "no cross-domain store/api imports (rules.md#go-domain-isolation)"
+        description: "across domains only service/model imports (rules.md#go-domain-isolation)"
     # rules.md#go-structured-logging (std log is allowed in platform: see exclusions.rules)
     forbidigo:
       analyze-types: true # match by package path, so a variable named `log` or a renamed import is judged by its type
@@ -64,17 +64,54 @@ linters:
       no-mixed-args: true
     depguard:
       rules:
-        # rules.md#go-db-only-in-store
+        # rules.md#go-db-only-in-store: model, service and api are covered by db-only-through-repo and db-pool-only-in-repo below
         db-only-in-store:
           files:
             - "$all"
             - "!**/internal/*/store/**"
-            - "!**/internal/platform/**"
+            - "!**/internal/*/repo/**"
+            - "!**/internal/platform/db/**"
+            - "!**/internal/*/model/**"
+            - "!**/internal/*/service/**"
+            - "!**/internal/*/api/**"
           deny:
             - pkg: github.com/jackc/pgx
-              desc: "[go-db-only-in-store] DB drivers belong in internal/<domain>/store (or platform). Fix: add a sqlc query in db/queries/<domain>.sql, run `make gen`, and call the generated store method from the service. See docs/harness/rules.md#go-db-only-in-store"
+              desc: "[go-db-only-in-store] pgx belongs in internal/<domain>/store, internal/<domain>/repo or internal/platform/db. Fix: add a sqlc query in db/queries/<domain>.sql, run `make gen`, call the generated store method from internal/<domain>/repo, and let the service use the port repo implements. See docs/harness/rules.md#go-db-only-in-store"
             - pkg: database/sql
-              desc: "[go-db-only-in-store] DB drivers belong in internal/<domain>/store (or platform). Fix: add a sqlc query in db/queries/<domain>.sql, run `make gen`, and call the generated store method from the service. See docs/harness/rules.md#go-db-only-in-store"
+              desc: "[go-db-only-in-store] database/sql belongs in internal/<domain>/store or internal/platform/db. Fix: add a sqlc query in db/queries/<domain>.sql, run `make gen`, call the generated store method from internal/<domain>/repo, and let the service use the port repo implements. See docs/harness/rules.md#go-db-only-in-store"
+        # rules.md#go-db-only-in-store: repo reaches the database through the generated store and pgx, never database/sql
+        db-repo-no-database-sql:
+          files:
+            - "**/internal/*/repo/**"
+          deny:
+            - pkg: database/sql
+              desc: "[go-db-only-in-store] database/sql in internal/<domain>/repo; the pool is pgx (db.Pool). Fix: add a sqlc query in db/queries/<domain>.sql, run `make gen`, and call the generated store method from repo. See docs/harness/rules.md#go-db-only-in-store"
+        # rules.md#go-db-only-in-store: model, service and api never see the driver, tests included. Its own list, so a
+        # repo/ nested under service/ gets no pgx exemption.
+        db-only-through-repo:
+          files:
+            - "**/internal/*/model/**"
+            - "**/internal/*/service/**"
+            - "**/internal/*/api/**"
+          deny:
+            - pkg: github.com/jackc/pgx
+              desc: "[go-db-only-in-store] pgx (its SQL types included) in model, service or api. Fix: map sqlc rows to model types in internal/<domain>/repo and let the service use the port repo implements. See docs/harness/rules.md#go-db-only-in-store"
+            - pkg: database/sql
+              desc: "[go-db-only-in-store] database/sql in model, service or api. Fix: add a sqlc query in db/queries/<domain>.sql, run `make gen`, and call the generated store method from internal/<domain>/repo. See docs/harness/rules.md#go-db-only-in-store"
+        # rules.md#go-db-only-in-store: db.Pool is pgxpool.Pool, so platform/db would run SQL past the port. api tests
+        # wire a real pool (api_integration_test), so only they are excepted. Other platform packages are covered so
+        # none can re-export the pool to a service.
+        db-pool-only-in-repo:
+          files:
+            - "**/internal/*/model/**"
+            - "**/internal/*/service/**"
+            - "**/internal/*/api/**"
+            - "**/internal/platform/**"
+            - "!**/internal/*/api/**_test.go"
+            - "!**/internal/platform/db/**"
+          deny:
+            - pkg: github.com/aheumaier/harness-template/apps/api/internal/platform/db
+              desc: "[go-db-only-in-store] internal/platform/db in model, service, api or another platform package; db.Pool is the pgx pool, so it would run SQL outside repo. Fix: declare a port in the service, implement it in internal/<domain>/repo (which takes the *db.Pool), and wire repo.New(pool) in cmd. See docs/harness/rules.md#go-db-only-in-store"
         # rules.md#go-http-only-in-api
         http-only-in-api:
           files:

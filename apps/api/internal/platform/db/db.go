@@ -29,7 +29,8 @@ func NewPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// Pool is the shared connection pool. cmd/ and services refer to this alias so that only
-// platform and store packages import the driver (rules.md#go-db-only-in-store).
+// Pool is the shared connection pool. cmd/ and each domain's repo refer to this alias; model, service and api
+// (outside tests) may not import this package, and only this package, store and repo import the driver
+// (rules.md#go-db-only-in-store).
 // It satisfies the DBTX interface that sqlc generates in each domain's store package.
 type Pool = pgxpool.Pool

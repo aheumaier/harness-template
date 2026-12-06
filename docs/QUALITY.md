@@ -4,7 +4,9 @@ One row per backend domain, with a grade A–F for each layer (`model`, `store`,
 human reviewer of the last change that touched it (the `code-reviewer` subagent suggests grades in its review;
 a human writes the row). Grade what an agent
 would experience: can it change this layer safely using only the repo? `make new-domain` adds a row with `–`
-grades and today's date; update the row in the PR that changes the domain.
+grades and today's date; update the row in the PR that changes the domain. The `repo` layer
+([ADR 0050](adr/0050-the-dependency-rule-is-the-center-of-the-layer-rules.md)) has no grade column yet
+([TD-183](exec-plans/tech-debt-tracker.md)).
 
 `Updated` is the day the row was last graded (`YYYY-MM-DD`). Change it only when you grade the row again,
 never just to make it fresh: the weekly drift run lists rows older than 30 days (`make docs-quality`,
