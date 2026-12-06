@@ -14,13 +14,17 @@ cd "$HERE/../.."
 source "$HERE/layout.sh" || exit 2
 HARNESS="${HARNESS:-$HERE/../../.bin/harness}"
 # The migration hook (fast-check.sh) runs this without make, so the binary may be missing or older than this
-# script (a usage error): say so. Its own failure (exit 2) has already said why.
+# script: exit 64, 126 or 127, or a binary from before merge-base answering exit 2 with its usage (ADR 0045, as
+# scripts/git-hooks/commit-msg reads it). Say so. Any other exit 2 has already said why.
 merge_base() {
-  "$HARNESS" merge-base "$@" || {
-    local rc=$?
-    ((rc == 2)) || echo "migrations-append-only: .bin/harness is missing or out of date (exit $rc): run \`make .bin/harness\`" >&2
-    exit 2
-  }
+  local err rc=0
+  { err="$("$HARNESS" merge-base "$@" 2>&1 >&3 3>&-)"; } 3>&1 || rc=$?
+  ((rc != 0)) || return 0
+  [[ -z "$err" ]] || printf '%s\n' "$err" >&2
+  if ((rc != 2)) || [[ "$err" == "usage: harness"* ]]; then
+    echo "migrations-append-only: .bin/harness is missing or out of date (exit $rc): run \`make .bin/harness\`" >&2
+  fi
+  exit 2
 }
 BASE_REF="${BASE_REF:-$(merge_base --ref)}"
 base="$(BASE_REF="$BASE_REF" merge_base)"

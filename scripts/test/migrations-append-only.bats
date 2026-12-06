@@ -38,6 +38,18 @@ check() { BASE_REF=main run "$@" "$SANDBOX/scripts/harness/migrations-append-onl
 @test "fails closed when BASE_REF does not resolve" {
   BASE_REF=nope run -2 "$SANDBOX/scripts/harness/migrations-append-only.sh"
   has "is not a commit"
+  lacks 'missing or out of date'
+}
+
+@test "fails closed with a rebuild hint when .bin/harness is missing or out of date" {
+  HARNESS="$BATS_TEST_TMPDIR/none" check -2
+  has 'missing or out of date (exit 127)'
+  stub harness 'exit 64'
+  HARNESS="$BATS_TEST_TMPDIR/bin/harness" check -2
+  has 'missing or out of date (exit 64)'
+  stub harness 'echo "usage: harness <command>" >&2; exit 2' # built before merge-base existed (ADR 0045)
+  HARNESS="$BATS_TEST_TMPDIR/bin/harness" check -2
+  has 'missing or out of date (exit 2)'
 }
 
 # ADR 0030: the base copy of layout.env names the base's MIGRATIONS_DIR, so moving it cannot hide an edit.

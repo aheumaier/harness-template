@@ -348,7 +348,7 @@ template changed since. Adopt by hand, in one reviewed harness PR:
      | [install-tools.sh](scripts/install-tools.sh) | with `web` in `STACK`: installs pnpm and exits 1 unless the root `package.json` pins `packageManager` | `make setup` aborts after the other tools land; leave `web` out of `STACK` if you have no JS workspaces |
      | [setup-worktree.sh](scripts/setup-worktree.sh) | `make tools deps`, with `db` in `STACK` compose `db` and `atlas migrate apply` in `API_DIR` | `make setup` fails in `pnpm install` without a lockfile (with `web`) or without Docker (with `db`) |
      | `make new-domain`: [new-domain.sh](scripts/new-domain.sh) and `scripts/templates/new-domain/*` | `apps/api/internal/<name>`, `apps/api/db/queries`, `apps/api/db/migrations`, `apps/api/cmd/api/routes.go`, `apps/api/sqlc.yaml` | it writes the template layout, and CI's `make new-domain` probe job fails; rewrite it for your layout, or in step 6 drop its `Makefile` target, CI's `generator-probe` job and required check, that job's `ci.md` row and the skill (tracker TD-67) |
-     | `scripts/test/*.bats`, for example [affected.bats](scripts/test/affected.bats) | template paths and the template's identity in the test cases; tests of scripts step 3 does not copy (`new-domain.bats`, `obs-query.bats`, `scaffold-tests.bats`) | `make check`'s bats fails; update each with the script it tests, or drop it as in step 6 ([drop.txt](scripts/templates/adoption-probe/drop.txt) lists them for a root module, tracker TD-99) |
+     | `scripts/test/*.bats`, for example [trivy.bats](scripts/test/trivy.bats) | template paths and the template's identity in the test cases; tests of scripts step 3 does not copy (`new-domain.bats`, `obs-query.bats`, `scaffold-tests.bats`) | `make check`'s bats fails; update each with the script it tests, or drop it as in step 6 ([drop.txt](scripts/templates/adoption-probe/drop.txt) lists them for a root module, tracker TD-99) |
      | [shell-allowlist.txt](scripts/harness/shell-allowlist.txt) | the template's shell scripts under `scripts/` and `.claude/hooks/` | [harness-no-new-shell](docs/harness/rules.md#harness-no-new-shell) fails on each of your own shell scripts there (`scripts/deploy.sh`); list each as `<path> unported` in one harness PR and keep those lines when you merge a template sync |
      | [rules.md](docs/harness/rules.md) | test paths on `**Fixture:**` lines, `apps/api/tools/...` | [rules-fixture-claims](docs/harness/rules.md#rules-fixture-claims) fails; replace `apps/api/` by `<API_DIR>/` |
      | `<API_DIR>/internal/AGENTS.md` | links `../../../docs/`, relative to `apps/api/internal/` | [docs-links-resolve](docs/harness/rules.md#docs-links-resolve) fails |
@@ -356,8 +356,8 @@ template changed since. Adopt by hand, in one reviewed harness PR:
 6. **Keep, adapt or drop each rule in [rules.md](docs/harness/rules.md).**
    - A dropped rule takes out more than its id. Remove all of this, plus one ADR line saying why:
      - its whole `make` target from the `check` and `check-all` targets' lists in the [Makefile](Makefile);
-     - its generator from the `gen` target and its inputs from `INPUTS` in
-       [gen-check.sh](scripts/harness/gen-check.sh) (generated paths come from `GENERATED_GLOBS` in
+     - its generator from the `gen` target and its inputs from `genSetOf` in
+       [gencheck.go](apps/api/tools/harness/gencheck.go) (generated paths come from `GENERATED_GLOBS` in
        `layout.env`). `gen-check`, the last step of `make check`, runs `make gen`
        ([gen-up-to-date](docs/harness/rules.md#gen-up-to-date)); a deleted target that `gen` still names fails
        with `No rule to make target`;
@@ -397,7 +397,7 @@ template changed since. Adopt by hand, in one reviewed harness PR:
      of `STACK` in `layout.env` already drops its targets from `check`, `check-all` and `gen`, its tools from
      `make tools` (pnpm and `make deps` with web, Postgres in `make setup` with db, SwiftLint and swift-format with
      ios on macOS, where `make setup` builds swift-format from source once, in about 3 minutes) and its fixtures from
-     `make harness-selftest`, so the Makefile, `gen-check.sh`, `install-tools.sh` and the fixtures stay as
+     `make harness-selftest`, so the Makefile, `.bin/harness gen-check`, `install-tools.sh` and the fixtures stay as
      they are. Still remove the dropped rules' rules.md entries, and the links to the directories you deleted:
      `make docs-links` and `make references-pinned` name them (in the template: the `apps/web/` and
      `apps/api/db/` area links in `AGENTS.md`, the `apps/web/AGENTS.md` link in

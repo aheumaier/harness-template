@@ -67,9 +67,9 @@ WEB_WORKSPACES := $(patsubst %/package.json,%,$(wildcard $(addsuffix /package.js
 # The domains' parent directory (each domain is <DOMAINS_DIR>/<name>): LAYER_GLOB without its /*/*, in API_DIR.
 DOMAINS_DIR := $(patsubst ./%,%,$(API_DIR)/$(patsubst %/*/*,%,$(LAYER_GLOB)))
 # `$(call scoped,<go|web>,<everything>) <command on $$scope>`: in make check, runs the command on the packages or
-# workspaces a change affects plus their dependents (scripts/harness/affected.sh), or skips it when there are
-# none; on <everything> in make check-all, CI and whenever affected.sh cannot narrow it (rules.md#harness-scope).
-scoped = scope="$$(scripts/harness/affected.sh $(1))" || scope="$(2)"; [[ -n "$$scope" ]] || \
+# workspaces a change affects plus their dependents (`harness affected`), or skips it when there are none; on
+# <everything> in make check-all, CI and whenever `harness affected` cannot narrow it (rules.md#harness-scope).
+scoped = scope="$$($(HARNESS) affected $(1))" || scope="$(2)"; [[ -n "$$scope" ]] || \
 	{ echo "$@: skipped, nothing it checks is affected (make check-all runs it)"; exit 0; };
 GCL  := .bin/golangci-lint-custom
 # ADR 0024's size and complexity limits, one rule id per measure, checked by lint-go, lint-web and lint-ios. The linters'
@@ -375,13 +375,13 @@ check-ios: ## Every iOS sensor, those needing Xcode too (the macOS CI job)
 # would otherwise search the parent folders; with tests there but no package, nothing would run them, so it fails.
 # swift test compiles only the test targets the manifest declares: `harness swift-tests` fails on a Swift file in
 # Tests/ that none of them compiles (ADR 0044), and swift test still runs, so both kinds of finding show at once.
-# A skip by name needs no Go: the scope skip uses .bin/harness when it is there (a missing binary exits 127, so
+# A skip by name needs no Go: the scope skip uses .bin/harness when it is there (without it, or on any error,
 # the sensor runs: fails closed), and it is built only past the skips. In scope full (CI, check-all) SwiftPM may
 # use only the versions in Package.resolved, so a lockfile left stale by a manifest change fails swift test
 # (reported as ios-tests-pass) rather than resolving fresh; locally a new dependency resolves as usual.
 test-ios: ## Swift unit tests of the package in IOS_DIR (swift test)
 	@[[ -n "$(IOS_DIR)" ]] || { echo "$@: skipped, IOS_DIR is empty in scripts/harness/layout.env (no iOS app)"; exit 0; }; \
-	if $(HARNESS) unchanged '*.swift' 'Package.resolved' '*/Package.resolved' '$(IOS_DIR)'; then \
+	if [[ -x $(HARNESS) ]] && $(HARNESS) unchanged '*.swift' 'Package.resolved' '*/Package.resolved' '$(IOS_DIR)'; then \
 	  echo "$@: skipped, no Swift file or file in IOS_DIR changed (make check-all runs it)"; exit 0; fi; \
 	if [[ ! -f "$(IOS_DIR)/Package.swift" ]]; then \
 	  tests="$$(git ls-files -co --exclude-standard -- '$(IOS_DIR)/Tests/*.swift')" || exit 2; \
@@ -403,7 +403,7 @@ test-ios: ## Swift unit tests of the package in IOS_DIR (swift test)
 # SwiftPM compiles the Swift behind a link to a directory, which git lists as one file: those files are added, but
 # none under a hidden directory (.build, .swiftpm: dependency checkouts and build output, which git ignores).
 swift_files = set -o pipefail; \
-	if $(HARNESS) unchanged '*.swift'; then echo "$@: skipped, no Swift file changed (make check-all runs it)"; exit 0; fi; \
+	if [[ -x $(HARNESS) ]] && $(HARNESS) unchanged '*.swift'; then echo "$@: skipped, no Swift file changed (make check-all runs it)"; exit 0; fi; \
 	list="$$(git ls-files -z -co --exclude-standard -- $(foreach g,$(sort $(subst :, ,$(PRODUCT_GLOBS) $(WEB_GLOBS))),'$(g)') \
 	  $(foreach g,$(subst :, ,$(GENERATED_GLOBS)),':(exclude)$(g)') | tr '\0' '\n')" || exit 2; files=(); \
 	while IFS= read -r f; do \
@@ -634,7 +634,7 @@ gen-sqlc:
 gen-atlas-sum:
 	@cd $(API_DIR) && atlas migrate hash --env local
 
-gen-check: ## gen + fail if anything changed (generated code must be committed and untouched)
-	@if scripts/harness/gen-check.sh --unchanged; then \
+gen-check: $(HARNESS) ## gen + fail if anything changed (generated code must be committed and untouched)
+	@if $(HARNESS) gen-check --unchanged; then \
 	  echo "$@: skipped, generator inputs and outputs unchanged since the last green run (make check-all runs it)"; \
-	else $(RUN) gen-check gen-up-to-date -- scripts/harness/gen-check.sh; fi
+	else $(RUN) gen-check gen-up-to-date -- $(HARNESS) gen-check; fi

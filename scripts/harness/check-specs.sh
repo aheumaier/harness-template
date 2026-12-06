@@ -56,7 +56,10 @@ done
 
 # --- specs-required-for-features ----------------------------------------------------------------------
 if [[ "${NO_SPEC_NEEDED:-0}" != 1 ]]; then
-  base="$("$HARNESS" merge-base)"
+  base="$("$HARNESS" merge-base)" || {
+    echo "specs: could not find the merge base with BASE_REF (reason above); if .bin/harness is missing or out of date, run \`make .bin/harness\`" >&2
+    exit 2
+  }
   feat='^feat(\([^)]*\))?!?:'
   # Product code: PRODUCT_GLOBS minus harness files (analyzers, linter configs), planned in exec-plans.
   product=("${PRODUCT_GLOBS[@]}")

@@ -6,8 +6,8 @@ bats_require_minimum_version 1.5.0
 load helpers
 
 setup() {
-  sandbox scripts/harness/trivy.sh .bin/harness \
-    scripts/harness/protected-paths.txt scripts/tool-versions.env
+  sandbox scripts/harness/trivy.sh scripts/harness/protected-paths.txt scripts/tool-versions.env
+  export HARNESS="$REPO/.bin/harness" # unchanged, merge-base; the sandbox's .bin holds only the trivy stub
   T="$SANDBOX/scripts/harness/trivy.sh"
   mkdir -p "$SANDBOX/.bin" "$SANDBOX/docs"
   # Records its arguments and TRIVY_* environment; the last argument is the tree to scan.
