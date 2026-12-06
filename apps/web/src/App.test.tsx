@@ -27,18 +27,16 @@ test('renders the shell before the health check resolves', () => {
   expect(html).toContain('checking…');
 });
 
-test('shows the API status once the health check answers', () => {
-  const html = renderWith({ isPending: false, isError: false, data: { status: 'ok' } });
-  expect(html).toContain('API: <!-- -->ok');
-});
+const shown: [string, Partial<Health>, string][] = [
+  ['the API status once the health check answers', { isPending: false, isError: false, data: { status: 'ok' } }, 'ok'],
+  [
+    'the problem title when the health check fails with a problem',
+    { isPending: false, isError: true, error: { info: { type: 'about:blank', title: 'Service Unavailable', status: 503 } } },
+    'Service Unavailable',
+  ],
+  ['unreachable when the health check fails without a problem', { isPending: false, isError: true, error: new Error('network') }, 'unreachable'],
+];
 
-test('shows the problem title when the health check fails with a problem', () => {
-  const error = { info: { type: 'about:blank', title: 'Service Unavailable', status: 503 } };
-  const html = renderWith({ isPending: false, isError: true, error });
-  expect(html).toContain('API: <!-- -->Service Unavailable');
-});
-
-test('shows unreachable when the health check fails without a problem', () => {
-  const html = renderWith({ isPending: false, isError: true, error: new Error('network') });
-  expect(html).toContain('API: <!-- -->unreachable');
+test.each(shown)('shows %s', (_, state, text) => {
+  expect(renderWith(state)).toContain(`API: <!-- -->${text}`);
 });
