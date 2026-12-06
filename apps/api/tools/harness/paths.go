@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -138,4 +139,39 @@ func resolveExisting(p string) (string, error) {
 		rest = filepath.Join(filepath.Base(dir), rest)
 		dir = parent
 	}
+}
+
+// generatedGoRE is the line that marks a generated Go file; packageClauseRE ends the header it must be in.
+var (
+	generatedGoRE   = regexp.MustCompile(`(?m)^// Code generated .* DO NOT EDIT\.\r?$`)
+	packageClauseRE = regexp.MustCompile(`(?m)^package `)
+)
+
+// generatedGo reports whether the working-tree file f carries the "Code generated ... DO NOT EDIT." line above its
+// package clause, where go/ast.IsGenerated looks for it: below it, a line would exempt hand-written code. A file
+// that is not regular fails: reading a link could hang on a device or a FIFO, or vouch for another file.
+func generatedGo(root, f string) (bool, error) {
+	ok, err := isRegular(root, f)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil // deleted, not committed: a missing file is neither generated nor mutated
+	}
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		return false, fmt.Errorf("%s is not a regular file: commit the source itself, not a link to it", f)
+	}
+	b, err := os.ReadFile(filepath.Join(root, f))
+	if err != nil {
+		return false, err
+	}
+	return generatedHeader(b), nil
+}
+
+// generatedHeader reports whether the Go source b marks itself generated above its package clause.
+func generatedHeader(b []byte) bool {
+	if loc := packageClauseRE.FindIndex(b); loc != nil {
+		b = b[:loc[0]]
+	}
+	return generatedGoRE.Match(b)
 }

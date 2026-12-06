@@ -1,11 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,7 +27,7 @@ func init() {
 
 // fakeTool is the test binary run as gremlins or pnpm (TestMain): it writes the json report the real one would
 // (from FAKE_GREMLINS and FAKE_STRYKER) and records its arguments, the GREMLINS_* variables and GOFLAGS it sees;
-// FAKE_GREMLINS_FAIL=1 / FAKE_PNPM_FAIL=<output> fail it. Its own variables are not GREMLINS_*: collect drops those.
+// FAKE_GREMLINS_FAIL=1 / FAKE_PNPM_FAIL=<output> fail it; FAKE_PNPM_OUT=<output> is printed by a pnpm that passes. Its own variables are not GREMLINS_*: collect drops those.
 func fakeTool(name string, args []string) int {
 	try := func(err error) {
 		if err != nil {
@@ -62,6 +62,7 @@ func fakeTool(name string, args []string) int {
 		fmt.Println(out)
 		return 1
 	}
+	fmt.Print(os.Getenv("FAKE_PNPM_OUT"))
 	try(os.MkdirAll("reports/mutation", 0o755))
 	try(copyFile(os.Getenv("FAKE_STRYKER"), "reports/mutation/mutation.json", 0o644))
 	return 0
@@ -74,27 +75,10 @@ func commitAt(t *testing.T, root, date, msg string) {
 	gitEnvT(t, root, []string{"GIT_AUTHOR_DATE=" + date, "GIT_COMMITTER_DATE=" + date}, "commit", "-q", "--no-verify", "-m", msg)
 }
 
-// runMutation runs `harness mutation args...` in root's parent and returns its exit code and its stdout and stderr
-// together.
-func runMutation(t *testing.T, env []string, args ...string) (int, string) {
-	t.Helper()
-	var out bytes.Buffer
-	code := runTest(t, append([]string{"mutation"}, args...), nil, &out, &out, env...)
-	return code, out.String()
-}
-
+// wantMutation is wantRun for `harness mutation args...`.
 func wantMutation(t *testing.T, env []string, code int, want []string, args ...string) string {
 	t.Helper()
-	got, out := runMutation(t, env, args...)
-	if got != code {
-		t.Fatalf("mutation %v: exit %d, want %d:\n%s", args, got, code, out)
-	}
-	for _, w := range want {
-		if !strings.Contains(out, w) {
-			t.Errorf("mutation %v: output lacks %q:\n%s", args, w, out)
-		}
-	}
-	return out
+	return wantRun(t, env, code, want, append([]string{"mutation"}, args...)...)
 }
 
 // mutTSV writes a mutants.tsv, one "<package> <location> <mutator> <status>" row per argument.
@@ -118,9 +102,7 @@ func mutFake(t *testing.T) (root, dir string, env []string) {
 	t.Helper()
 	root = sandbox(t, gremlinsConfig)
 	dir = t.TempDir()
-	linkTestBinary(t, filepath.Join(dir, "bin", "gremlins"))
-	linkTestBinary(t, filepath.Join(dir, "bin", "pnpm"))
-	env = []string{"PATH=" + filepath.Join(dir, "bin") + string(os.PathListSeparator) + os.Getenv("PATH"),
+	env = []string{fakesOnPath(t, dir, "gremlins", "pnpm"),
 		"FAKE_GREMLINS=" + filepath.Join(dir, "gremlins.json"), "FAKE_STRYKER=" + filepath.Join(dir, "stryker.json"),
 		"FAKE_GREMLINS_ARGS=" + filepath.Join(dir, "gremlins.args"), "FAKE_GREMLINS_ENV=" + filepath.Join(dir, "gremlins.env"),
 		"FAKE_PNPM_ARGS=" + filepath.Join(dir, "pnpm.args")}
@@ -145,6 +127,20 @@ func mutFake(t *testing.T) (root, dir string, env []string) {
 		`{"id":"1","mutatorName":"ConditionalExpression","status":"Survived","location":{"start":{"line":7,"column":7},"end":{"line":7,"column":9}}},`,
 		`{"id":"2","mutatorName":"StringLiteral","status":"Killed","location":{"start":{"line":8,"column":1},"end":{"line":8,"column":3}}}]}}}`)
 	return root, dir, env
+}
+
+// gitOnly is a directory for PATH with git in it and nothing else.
+func gitOnly(t *testing.T) string {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.Symlink(git, filepath.Join(dir, "git")); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 func readT(t *testing.T, p string) string {
@@ -180,12 +176,12 @@ func TestMutationFilesMutableSourceOnly(t *testing.T) {
 	if want := "apps/api\tapps/api/internal/a/a.go\napps/web\tapps/web/src/App.tsx\npackages/api-client\tpackages/api-client/src/client.ts\n"; out != want {
 		t.Errorf("files:\n%s\nwant:\n%s", out, want)
 	}
-	// A file deleted in the working tree but not committed stays in scope, as not generated.
+	// A file deleted in the working tree but not committed drops out of scope, Go as TypeScript: nothing reads it.
 	if err := os.Remove(filepath.Join(root, "apps/api/internal/a/a.go")); err != nil {
 		t.Fatal(err)
 	}
-	if got := wantMutation(t, nil, 0, nil, "files", root, mutSince); got != out {
-		t.Errorf("files after an uncommitted delete:\n%s\nwant:\n%s", got, out)
+	if got, want := wantMutation(t, nil, 0, nil, "files", root, mutSince), strings.TrimPrefix(out, "apps/api\tapps/api/internal/a/a.go\n"); got != want {
+		t.Errorf("files after an uncommitted delete:\n%s\nwant:\n%s", got, want)
 	}
 	// The window: before the first commit, all of HEAD is in scope.
 	wantMutation(t, nil, 0, []string{"apps/api/internal/old/old.go"}, "files", root, "2019-01-01")
@@ -299,6 +295,11 @@ func TestMutationReportFailsClosed(t *testing.T) {
 	wantMutation(t, nil, 2, []string{"unparseable mutants file"}, "report", status, mutSince)
 	wantMutation(t, nil, 2, []string{"unparseable mutants file"}, "report", mutTSV(t, dir, "cols.tsv", "apps/web apps/web/src/x.ts:1:1 killed"), mutSince)
 	wantMutation(t, nil, 2, []string{"unparseable mutants file"}, "report", mutTSV(t, dir, "name.tsv", "apps/web apps/web/src/a$(x).ts:1:1 StringLiteral killed"), mutSince)
+	// A mutant needs its line, and a notests row has none.
+	for name, row := range map[string]string{"noline.tsv": "apps/web apps/web/src/x.ts StringLiteral killed",
+		"zero.tsv": "apps/web apps/web/src/x.ts:0:1 StringLiteral killed", "notests.tsv": "apps/web apps/web/src/x.ts:1:1 - notests"} {
+		wantMutation(t, nil, 2, []string{"unparseable mutants file"}, "report", mutTSV(t, dir, name, row), mutSince)
+	}
 	wantMutation(t, nil, 2, []string{"run make mutation"}, "report", filepath.Join(dir, "missing.tsv"), mutSince)
 	wantMutation(t, nil, 2, []string{"unparseable mutants file"}, "report", "--scores", status, mutSince)
 	for _, args := range [][]string{{"report", ok}, {"report", "--scores", ok}, {"files", dir}, {"collect", dir, dir}, {"nope"}} {
@@ -342,7 +343,7 @@ func TestMutationCollect(t *testing.T) {
 	if got := readT(t, filepath.Join(dir, "gremlins.env")); got != "GOFLAGS=-short" {
 		t.Errorf("gremlins env: %q, want only GOFLAGS=-short", got)
 	}
-	if got := readT(t, filepath.Join(dir, "pnpm.args")); got != "run --silent mutation stryker.config.json --mutate src/App.tsx --reporters json --cleanTempDir always\n" {
+	if got := readT(t, filepath.Join(dir, "pnpm.args")); got != "run --silent mutation stryker.config.json --mutate src/App.tsx --reporters json --cleanTempDir always --logLevel info\n" {
 		t.Errorf("pnpm args: %q", got)
 	}
 	// The report is moved out of the workspace.
@@ -391,7 +392,7 @@ func TestMutationCollectSetupRemediation(t *testing.T) {
 	out := filepath.Join(dir, "out")
 	// A failed run leaves no earlier report behind for make mutation-scores to show as current.
 	writeLines(t, out, "mutants.tsv", "stale")
-	wantMutation(t, []string{"PATH=" + t.TempDir()}, 2, []string{"gremlins not found: run make setup"}, "collect", root, out, mutSince)
+	wantMutation(t, []string{"PATH=" + gitOnly(t)}, 2, []string{"gremlins not found: run make setup"}, "collect", root, out, mutSince)
 	if _, err := os.Stat(filepath.Join(out, "mutants.tsv")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a stale mutants.tsv survives a failed run: %v", err)
 	}

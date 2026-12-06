@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"go/parser"
+	"go/token"
 	"io"
 	"io/fs"
 	"os"
@@ -18,7 +20,8 @@ import (
 // docs/harness/ci.md#mutation-testing): gremlins for API_DIR (layout.env), Stryker for each JS workspace. A trend,
 // never a gate: it fails only when it cannot measure (missing tool, failing tests, shallow history, unparseable
 // input, a loosened config), never on a score. A report, not a sensor: no rule id, never in make check (slow, and
-// the window reads the clock) nor in make check-all; drift.yml runs it weekly.
+// the window reads the clock) nor in make check-all; drift.yml runs it weekly. The gate on the lines a change adds
+// is harness mutation-gate (mutationgate.go), which selects and mutates files the same way (mutateFiles).
 //
 //	harness mutation files <root> <since>
 //	    the files in scope, "<package>\t<path>" per line: the mutable source (below) that differs between HEAD
@@ -34,13 +37,19 @@ import (
 // Mutable source:
 //   - package <API_DIR>: <API_DIR>/**/*.go of that module (not a nested module such as tools/harness),
 //     except *_test.go, testdata/ and files marked "Code generated ... DO NOT EDIT." (a changed one that is not a
-//     regular file, such as a symlink, fails the run: it is not read); mutated by gremlins with
+//     regular file, such as a symlink, fails the run: it is not read; one deleted in the working tree is not in
+//     scope); mutated by gremlins with
 //     scripts/harness/gremlins.yaml (what is measured is fixed in protected config: no other config file and
-//     no GREMLINS_* variable is read) and GOFLAGS=-short (the test set of make test-go and make coverage);
+//     no GREMLINS_* variable is read) and GOFLAGS=-short (the test set of make test-go and make coverage). A file
+//     whose directory (from the module) does not end in its package name is not mutated: gremlins would run the
+//     tests of the first parent directory that does, or of the module root, and read their failure as a kill;
 //   - package <workspace> (WEB_GLOBS): <workspace>/src/**/*.{ts,tsx}, except *.test.*, *.spec.*,
-//     *.e2e.*, *.d.ts and src/gen/ (generated); mutated by the workspace's `mutation` script, run as `pnpm run mutation
-//     stryker.config.json --mutate <files> --reporters json --cleanTempDir always` (Stryker; the report is read
-//     from <workspace>/reports/mutation/mutation.json). A workspace with neither a `test` nor a `mutation`
+//     *.e2e.*, *.d.ts and src/gen/ (generated), and a changed one that is not a regular file fails the run;
+//     mutated by the workspace's `mutation` script, which must be exactly `stryker run` with no premutation or
+//     postmutation script, run as `pnpm run mutation stryker.config.json --mutate <files> --reporters json
+//     --cleanTempDir always --logLevel info` (Stryker; the report is read from
+//     <workspace>/reports/mutation/mutation.json, and a file Stryker does not read, such as one under
+//     node_modules/, fails the run). A workspace with neither a `test` nor a `mutation`
 //     script reads "no tests"; one with `test` only fails: its mutants would be missing, not survived. Its
 //     stryker.config.json (protected) must set neither thresholds.break nor excludedMutations (keys match
 //     exactly, as in JavaScript; null is unset).
@@ -49,12 +58,13 @@ import (
 // comma-separated list); any other name of a mutable source file fails the run.
 //
 // mutants.tsv, one mutant per line, sorted: "<package>\t<path>:<line>:<column>\t<mutator>\t<status>", status
-// killed|timeout|survived|nocoverage|invalid (a mutant that does not compile or run: not counted) or, for a
-// file in a workspace without tests, "<package>\t<path>\t-\tnotests".
+// killed|timeout|survived|nocoverage|invalid (a mutant that does not compile or run: not counted)|ignored (a mutant
+// a Stryker disable comment or ignorer keeps from running: not counted) or, for a file in a workspace without
+// tests, "<package>\t<path>\t-\tnotests".
 //
 // Each tool's output goes to <dir>/run.log as it runs, and to stderr when the tool fails.
 //
-// Exit 1 when tests fail, 2 when it cannot measure (a missing tool, shallow history, unparseable input or a
+// Exit 1 when tests fail, 2 when it cannot measure (a missing tool the files in scope need, shallow history, unparseable input or a
 // loosened config), 64 on bad usage.
 
 const gremlinsConfig = "scripts/harness/gremlins.yaml"
@@ -62,7 +72,6 @@ const gremlinsConfig = "scripts/harness/gremlins.yaml"
 var (
 	// mutableNameRE is an allowed file name in scope.
 	mutableNameRE = regexp.MustCompile(`^[A-Za-z0-9_.@+$\[\]/-]+$`)
-	generatedGoRE = regexp.MustCompile(`(?m)^// Code generated .* DO NOT EDIT\.$`)
 	// (?s): a name with a newline is in scope, so the name check fails it rather than dropping it.
 	workspaceSrcRE = regexp.MustCompile(`(?s)^[^/]+/[^/]+/src/.+\.tsx?$`)
 	tsNotMutableRE = regexp.MustCompile(`\.d\.ts$|^[^/]+/[^/]+/src/gen/`)
@@ -149,48 +158,49 @@ func mutableFiles(w world, root string, l layout, since string) ([]mutable, erro
 			return nil, err
 		}
 	}
-	changed, err := w.git(root, "diff", "-z", "--name-only", "--no-renames", "--diff-filter=d", strings.TrimSpace(string(base)), "HEAD")
+	changed, err := changedFiles(w, root, strings.TrimSpace(string(base)), "HEAD")
 	if err != nil {
 		return nil, err
 	}
-	return selectMutable(w, root, l, strings.Split(string(changed), "\x00"))
+	return selectMutable(w, root, l, changed)
+}
+
+// changedFiles lists the files changed and not deleted between two revisions, or one and the working tree.
+func changedFiles(w world, root string, revs ...string) ([]string, error) {
+	out, err := w.git(root, append([]string{"diff", "-z", "--name-only", "--no-renames", "--diff-filter=d"}, revs...)...)
+	return strings.Split(string(out), "\x00"), err
 }
 
 // selectMutable keeps the mutable source among the repo paths changed, sorted by package and path.
 func selectMutable(w world, root string, l layout, changed []string) ([]mutable, error) {
-	api, prefix := l.get("API_DIR"), l.apiPrefix()
-	var nested []string // nested Go modules below API_DIR (tools/analyzers, tools/harness) are not its module
-	if info, err := os.Stat(filepath.Join(root, api)); err == nil && info.IsDir() {
-		mods, err := w.gitKnown(root, prefix+"*/go.mod")
-		if err != nil {
-			return nil, err
-		}
-		for _, m := range mods {
-			nested = append(nested, strings.TrimSuffix(m, "go.mod"))
-		}
+	nested, err := nestedModules(w, root, l)
+	if err != nil {
+		return nil, err
 	}
 	var sel []mutable
 	for _, f := range changed {
-		pkg := ""
-		switch {
-		case f == "":
-		case strings.HasPrefix(f, prefix) && strings.HasSuffix(f, ".go"):
-			if testFileRE.MatchString(f) || strings.Contains(f, "/testdata/") ||
-				slices.ContainsFunc(nested, func(m string) bool { return strings.HasPrefix(f, m) }) {
-				break
-			}
+		pkg := mutablePkg(l, nested, f)
+		if pkg == "" {
+			continue
+		}
+		ok, err := isRegular(root, f)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // deleted, not committed
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, fmt.Errorf("%s is not a regular file: commit the source itself, not a link to it", f)
+		}
+		if pkg == l.get("API_DIR") {
 			gen, err := generatedGo(root, f)
 			if err != nil {
 				return nil, err
 			}
-			if !gen {
-				pkg = api
+			if gen {
+				continue
 			}
-		case workspaceSrcRE.MatchString(f) && inWorkspace(l, f) && !testFileRE.MatchString(f) && !tsNotMutableRE.MatchString(f):
-			pkg = strings.Join(strings.SplitN(f, "/", 3)[:2], "/")
-		}
-		if pkg == "" {
-			continue
 		}
 		if !mutableNameRE.MatchString(f) {
 			return nil, fmt.Errorf("unexpected file name %s: rename it to letters, digits and _.@+$[]/- only (gremlins and Stryker get it as a regex, a glob and a comma-separated list)", f)
@@ -201,24 +211,37 @@ func selectMutable(w world, root string, l layout, changed []string) ([]mutable,
 	return sel, nil
 }
 
-// generatedGo reports whether the working-tree file f carries the "Code generated ... DO NOT EDIT." line. A file
-// that is not regular fails: reading a link could hang on a device or a FIFO, or vouch for another file.
-func generatedGo(root, f string) (bool, error) {
-	ok, err := isRegular(root, f)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil // deleted, not committed: gremlins finds no mutants in it, as before the port
+// nestedModules lists the nested Go modules below API_DIR (tools/analyzers, tools/harness), which are not its
+// module, each as a path prefix.
+func nestedModules(w world, root string, l layout) ([]string, error) {
+	var nested []string
+	if info, err := os.Stat(filepath.Join(root, l.get("API_DIR"))); err != nil || !info.IsDir() {
+		return nil, nil
 	}
+	mods, err := w.gitKnown(root, l.apiPrefix()+"*/go.mod")
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	if !ok {
-		return false, fmt.Errorf("%s is not a regular file: commit the source itself, not a link to it", f)
+	for _, m := range mods {
+		nested = append(nested, strings.TrimSuffix(m, "go.mod"))
 	}
-	b, err := os.ReadFile(filepath.Join(root, f))
-	if err != nil {
-		return false, err
+	return nested, nil
+}
+
+// mutablePkg is the package (API_DIR or a workspace) of the repo path f when its name makes it mutable source, and
+// "" when not; selectMutable then checks the file itself (regular, not generated).
+func mutablePkg(l layout, nested []string, f string) string {
+	switch {
+	case f == "":
+	case strings.HasPrefix(f, l.apiPrefix()) && strings.HasSuffix(f, ".go"):
+		if !testFileRE.MatchString(f) && !strings.Contains(f, "/testdata/") &&
+			!slices.ContainsFunc(nested, func(m string) bool { return strings.HasPrefix(f, m) }) {
+			return l.get("API_DIR")
+		}
+	case workspaceSrcRE.MatchString(f) && inWorkspace(l, f) && !testFileRE.MatchString(f) && !tsNotMutableRE.MatchString(f):
+		return strings.Join(strings.SplitN(f, "/", 3)[:2], "/")
 	}
-	return generatedGoRE.Match(b), nil
+	return ""
 }
 
 // inWorkspace reports whether the first directory of f is one of WEB_GLOBS' (each entry without its `/*`). Not
@@ -230,18 +253,8 @@ func inWorkspace(l layout, f string) bool {
 
 // collectMutants is `collect`: it mutates the files in scope and writes <out>/mutants.tsv.
 func collectMutants(w world, root, out, since string) error {
-	if err := os.MkdirAll(out, 0o755); err != nil {
+	if err := mutationOut(w, out); err != nil {
 		return err
-	}
-	for _, f := range []string{"mutants.tsv", "gremlins.json", "ws", "run.log"} {
-		if err := os.RemoveAll(filepath.Join(out, f)); err != nil {
-			return err
-		}
-	}
-	for _, tool := range []string{"gremlins", "pnpm", "node"} { // pnpm runs on node
-		if _, err := lookPath(tool, w.environ); err != nil {
-			return fmt.Errorf("%s not found: run make setup", tool)
-		}
 	}
 	l, err := loadLayout(w, root)
 	if err != nil {
@@ -251,9 +264,47 @@ func collectMutants(w world, root, out, since string) error {
 	if err != nil {
 		return err
 	}
+	return mutateFiles(w, root, out, l, sel, strykerOpts{})
+}
+
+// mutationOut empties out of a previous run's results.
+func mutationOut(w world, out string) error {
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		return err
+	}
+	for _, f := range []string{"mutants.tsv", "gremlins.json", "ws", "run.log"} {
+		if err := os.RemoveAll(filepath.Join(out, f)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// needTools fails on the first tool not on PATH. Each run looks up its own: a STACK without web has no pnpm.
+func needTools(w world, tools ...string) error {
+	for _, tool := range tools {
+		if _, err := lookPath(tool, w.environ); err != nil {
+			return fmt.Errorf("%s not found: run make setup", tool)
+		}
+	}
+	return nil
+}
+
+// strykerOpts narrows a Stryker run: ranges limits a file's mutants to those lines ([first, last], from 1; a file
+// without ranges is mutated in full), and incremental, when set, is the directory of Stryker's incremental files,
+// kept while fingerprint (strykerFingerprint) is the same.
+type strykerOpts struct {
+	ranges      map[string][][2]int
+	incremental string
+	fingerprint string
+}
+
+// mutateFiles mutates sel and writes <out>/mutants.tsv.
+func mutateFiles(w world, root, out string, l layout, sel []mutable, opts strykerOpts) error {
 	api := l.get("API_DIR")
 	var rows []string
 	var mine []string
+	var err error
 	for _, m := range sel {
 		if m.pkg == api {
 			mine = append(mine, m.path)
@@ -271,7 +322,7 @@ func collectMutants(w world, root, out, since string) error {
 				files = append(files, m.path)
 			}
 		}
-		wsRows, err := runStryker(w, root, out, ws, files)
+		wsRows, err := runStryker(w, root, out, ws, files, opts)
 		if err != nil {
 			return err
 		}
@@ -297,14 +348,29 @@ func workspacesOf(sel []mutable, api string) []string {
 	return slices.Compact(ws)
 }
 
-// runGremlins mutates the files mine (repo paths) of the module API_DIR and returns their mutants.tsv rows.
+// runGremlins mutates the files mine (repo paths) of the module API_DIR and returns their mutants.tsv rows. A file
+// gremlins cannot find the tests of (gremlinsTestsOwn) is not mutated.
 func runGremlins(w world, root, out string, l layout, mine []string) ([]string, error) {
+	if err := needTools(w, "gremlins"); err != nil {
+		return nil, err
+	}
 	config := filepath.Join(root, gremlinsConfig)
 	if _, err := os.Stat(config); err != nil {
 		return nil, fmt.Errorf("no %s: restore it (git checkout -- %s)", config, gremlinsConfig)
 	}
 	api, prefix := l.get("API_DIR"), l.apiPrefix()
 	module := filepath.Join(root, api)
+	mine = slices.Clone(mine)
+	for i := len(mine) - 1; i >= 0; i-- {
+		if own, err := gremlinsTestsOwn(root, prefix, mine[i]); err != nil {
+			return nil, err
+		} else if !own {
+			mine = slices.Delete(mine, i, i+1)
+		}
+	}
+	if len(mine) == 0 {
+		return nil, nil
+	}
 	// gremlins takes a module, not a file list: exclude every other Go file of the module.
 	gofiles, err := w.lsFiles(module, "-co", "--exclude-standard", "--", "*.go")
 	if err != nil {
@@ -337,6 +403,18 @@ func runGremlins(w world, root, out string, l layout, mine []string) ([]string, 
 	return rows, nil
 }
 
+// gremlinsTestsOwn reports whether gremlins runs the tests of the Go file f's own package (gremlins v0.6.0's
+// Engine.pkgName): it tests the first directory, from f's up to the module root, whose path from the module root
+// ends in f's package name, else the module root. A file at the root is its own; package main in cmd/api is not.
+func gremlinsTestsOwn(root, prefix, f string) (bool, error) {
+	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, f), nil, parser.PackageClauseOnly)
+	if err != nil {
+		return false, fmt.Errorf("cannot read the package clause of %s: %v", f, err)
+	}
+	dir := filepath.Dir(strings.TrimPrefix(f, prefix))
+	return dir == "." || strings.HasSuffix(dir, file.Name.Name), nil
+}
+
 // runLogged runs cmd with its output appended to the file log as it comes, and returns that output. failed is a
 // run that did not succeed; its output then also goes to the world's stderr. err is a log that could not be
 // written.
@@ -356,113 +434,6 @@ func runLogged(w world, cmd *exec.Cmd, log string) (out []byte, failed bool, err
 		_, _ = w.stderr.Write(buf.Bytes())
 	}
 	return buf.Bytes(), runErr != nil, nil
-}
-
-// strykerSetup is what a workspace with tests needs for Stryker.
-func strykerSetup(ws string) string {
-	return fmt.Sprintf(`add "mutation": "stryker run" to %[1]s/package.json, the devDependencies @stryker-mutator/core and`+
-		` @stryker-mutator/vitest-runner at the versions apps/web/package.json pins (pnpm -C %[1]s add -D --save-exact ...)`+
-		` and a stryker.config.json copied from apps/web (apps/web/AGENTS.md)`, ws)
-}
-
-var strykerNotFoundRE = regexp.MustCompile(`stryker: (command )?not found`)
-
-// runStryker mutates the files (repo paths) of the workspace ws with its mutation script and returns their
-// mutants.tsv rows; a workspace without tests gives a notests row per file.
-func runStryker(w world, root, out, ws string, files []string) ([]string, error) {
-	// Keys match exactly, as in JavaScript: encoding/json's struct fields would take "Scripts" too.
-	var pkg map[string]any
-	if err := readJSON(filepath.Join(root, ws, "package.json"), &pkg); err != nil {
-		return nil, fmt.Errorf("cannot read %s/package.json: %w", ws, err)
-	}
-	scripts, ok := pointer(pkg, "/scripts").(map[string]any)
-	if pkg == nil || (!ok && pointer(pkg, "/scripts") != nil) {
-		return nil, fmt.Errorf("%s/package.json is not an object with an object or null \"scripts\": fix its JSON", ws)
-	}
-	switch {
-	case truthy(scripts["mutation"]):
-	case truthy(scripts["test"]):
-		return nil, fmt.Errorf("%s has a test script but no mutation script: %s", ws, strykerSetup(ws))
-	default:
-		var rows []string
-		for _, f := range files {
-			rows = append(rows, ws+"\t"+f+"\t-\tnotests")
-		}
-		return rows, nil
-	}
-	if err := strykerConfigOK(root, ws); err != nil {
-		return nil, err
-	}
-	// Stryker reads --mutate as globs: [ and ] are escaped.
-	var mutate []string
-	for _, f := range files {
-		mutate = append(mutate, strings.NewReplacer("[", `\[`, "]", `\]`).Replace(strings.TrimPrefix(f, ws+"/")))
-	}
-	reports := filepath.Join(root, ws, "reports")
-	report := filepath.Join(reports, "mutation", "mutation.json")
-	if err := os.Remove(report); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
-	cmd := w.command("pnpm", "run", "--silent", "mutation", "stryker.config.json", "--mutate", strings.Join(mutate, ","),
-		"--reporters", "json", "--cleanTempDir", "always")
-	cmd.Dir = filepath.Join(root, ws)
-	log, failed, err := runLogged(w, cmd, filepath.Join(out, "run.log"))
-	switch {
-	case err != nil:
-		return nil, err
-	case failed && strykerNotFoundRE.Match(log):
-		return nil, fmt.Errorf("%s cannot run stryker: %s", ws, strykerSetup(ws))
-	case failed:
-		return nil, testsFail(fmt.Sprintf("pnpm run mutation failed in %s (make test-web shows a test failure; otherwise run make setup)", ws))
-	}
-	if _, err := os.Stat(report); err != nil {
-		return nil, fmt.Errorf("no Stryker json report at %s (the mutation script of %s must be stryker run)", report, ws)
-	}
-	kept := filepath.Join(out, "ws", strings.ReplaceAll(ws, "/", "_")+".json")
-	if err := os.MkdirAll(filepath.Dir(kept), 0o755); err != nil {
-		return nil, err
-	}
-	if err := moveFile(report, kept); err != nil {
-		return nil, err
-	}
-	_ = os.Remove(filepath.Dir(report)) // only when empty: anything else there is not ours
-	_ = os.Remove(reports)
-	rows, err := strykerRows(kept, ws, files)
-	if err != nil {
-		return nil, fmt.Errorf("unparseable Stryker report %s: %v", kept, err)
-	}
-	return rows, nil
-}
-
-// truthy is JavaScript's truthiness for a package.json script: a non-empty string, true or a non-zero number.
-func truthy(v any) bool {
-	return v != nil && v != "" && v != false && v != 0.0
-}
-
-// strykerConfigOK fails unless the workspace's stryker.config.json is readable and loosens nothing.
-func strykerConfigOK(root, ws string) error {
-	file := filepath.Join(root, ws, "stryker.config.json")
-	if _, err := os.Stat(file); err != nil {
-		return fmt.Errorf("%s has no stryker.config.json: %s", ws, strykerSetup(ws))
-	}
-	var c map[string]any
-	if err := readJSON(file, &c); err != nil {
-		return fmt.Errorf("unparseable %s/stryker.config.json: %w", ws, err)
-	}
-	if c == nil {
-		return fmt.Errorf("unparseable %s/stryker.config.json: not an object", ws)
-	}
-	var set []string
-	for _, k := range []string{"/thresholds/break", "/excludedMutations", "/mutator/excludedMutations"} {
-		if pointer(c, k) != nil { // a json null is unset, as in JavaScript
-			set = append(set, strings.ReplaceAll(k[1:], "/", "."))
-		}
-	}
-	if len(set) > 0 {
-		return fmt.Errorf("%s/stryker.config.json sets %s: mutation testing measures every mutant and gates nothing (ADR 0023); remove it",
-			ws, strings.Join(set, ", "))
-	}
-	return nil
 }
 
 // moveFile renames src to dst, or copies and removes it when they are on different filesystems.

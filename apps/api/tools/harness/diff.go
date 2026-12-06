@@ -1,12 +1,14 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 )
 
-// The line diff the sensors that judge a change read (integrity-check, specs-frozen).
+// The line diff the sensors that judge a change read (integrity-check, specs-frozen, mutation-gate).
 
 var hunkRE = regexp.MustCompile(`^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 
@@ -30,6 +32,33 @@ func diffLines(w world, root string, revs, pathspecs []string) ([]change, error)
 		return nil, err
 	}
 	return parseDiff(diff), nil
+}
+
+// changes lists the lines added and removed since base in the files matching pathspecs; untracked files
+// count as added.
+func changes(w world, root, base string, pathspecs []string) ([]change, error) {
+	var rows []change
+	untracked, err := w.git(root, append([]string{"ls-files", "-z", "-o", "--exclude-standard", "--"}, pathspecs...)...)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range strings.Split(string(untracked), "\x00") {
+		if f == "" {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(root, f))
+		if err != nil {
+			return nil, err
+		}
+		for i, l := range splitLines(b) {
+			rows = append(rows, change{f, i + 1, true, l})
+		}
+	}
+	diff, err := diffLines(w, root, []string{base}, pathspecs)
+	if err != nil {
+		return nil, err
+	}
+	return append(rows, diff...), nil
 }
 
 // parseDiff reads `git diff -U0` output; a user's config or environment can still ask for context lines. The path

@@ -65,6 +65,11 @@ func (w world) diskHash(root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return w.contentHash(root, files)
+}
+
+// contentHash is hashFiles by each regular file's content.
+func (w world) contentHash(root string, files []string) (string, error) {
 	return w.hashFiles(root, files, func(path string, _ fs.FileInfo) (string, error) {
 		f, err := os.Open(path)
 		if err != nil {

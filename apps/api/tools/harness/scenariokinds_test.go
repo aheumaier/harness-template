@@ -246,7 +246,7 @@ func TestAppTestKindsMatchMake(t *testing.T) {
 		}
 	}
 	if r := recipe("test-integration"); !strings.Contains(r, "--dir $(API_DIR) ") || !strings.Contains(r, " -race ") ||
-		!strings.Contains(r, "-tags="+integrationTag+" ./...\n") {
+		!regexp.MustCompile(`-tags=`+integrationTag+` \./\.\.\.( &&|\n)`).MatchString(r) {
 		t.Errorf("Makefile: test-integration does not run go test -race -tags=%s ./... in API_DIR, as runsApp assumes:\n%s", integrationTag, r)
 	}
 	if !at.journeys {

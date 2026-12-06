@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,6 +8,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -63,7 +63,7 @@ func gremlinsRows(report, prefix, pkg string, mine []string) ([]string, error) {
 
 // strykerStatus maps Stryker's statuses (mutation-testing-report-schema) to mutants.tsv's.
 var strykerStatus = map[string]string{"Killed": "killed", "Timeout": "timeout", "Survived": "survived",
-	"NoCoverage": "nocoverage", "CompileError": "invalid", "RuntimeError": "invalid", "Ignored": "invalid"}
+	"NoCoverage": "nocoverage", "CompileError": "invalid", "RuntimeError": "invalid", "Ignored": "ignored"}
 
 var strykerMutatorRE = regexp.MustCompile(`^[A-Za-z]+$`)
 
@@ -112,25 +112,18 @@ func strykerRows(report, ws string, files []string) ([]string, error) {
 	return rows, nil
 }
 
-// jsonOf is v as json, for an error message: pointers print as their values, not addresses.
-func jsonOf(v any) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return fmt.Sprint(v)
-	}
-	return string(b)
-}
-
-// mutantRow is one line of mutants.tsv.
+// mutantRow is one line of mutants.tsv; file and line come from loc, <path>:<line>:<column> (a notests row: <path>,
+// line 0).
 type mutantRow struct {
 	pkg, loc, file, mutator, status string
+	line                            int
 }
 
 var (
 	mutantPkgRE     = regexp.MustCompile(`^[A-Za-z0-9_.@/-]+$`)
-	mutantLineColRE = regexp.MustCompile(`:[0-9]+:[0-9]+$`)
+	mutantLineColRE = regexp.MustCompile(`:([0-9]+):[0-9]+$`)
 	mutantMutatorRE = regexp.MustCompile(`^([A-Za-z_]+|-)$`)
-	mutantStatuses  = []string{"killed", "timeout", "survived", "nocoverage", "invalid", "notests"}
+	mutantStatuses  = []string{"killed", "timeout", "survived", "nocoverage", "invalid", "ignored", "notests"}
 )
 
 // readMutants reads and checks mutants.tsv.
@@ -149,7 +142,10 @@ func readMutants(tsv string) ([]mutantRow, error) {
 			return nil, unparseableMutants(tsv)
 		}
 		r := mutantRow{pkg: f[0], loc: f[1], file: mutantLineColRE.ReplaceAllString(f[1], ""), mutator: f[2], status: f[3]}
-		if !mutantPkgRE.MatchString(r.pkg) || !mutableNameRE.MatchString(r.file) || !mutantMutatorRE.MatchString(r.mutator) ||
+		if m := mutantLineColRE.FindStringSubmatch(r.loc); m != nil {
+			r.line, _ = strconv.Atoi(m[1])
+		}
+		if (r.line < 1) != (r.status == "notests") || !mutantPkgRE.MatchString(r.pkg) || !mutableNameRE.MatchString(r.file) || !mutantMutatorRE.MatchString(r.mutator) ||
 			!slices.Contains(mutantStatuses, r.status) {
 			return nil, unparseableMutants(tsv)
 		}

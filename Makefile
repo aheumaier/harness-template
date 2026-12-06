@@ -37,8 +37,8 @@ $(foreach kv,$(LAYOUT),$(eval override $(kv)))
 # HOST_OFF and leaves them by name (ADR 0042). The ios targets that need only Swift (the command-line tools are
 # enough) run in check; those that need Xcode itself only in check-ios (ADR 0043). `$(call stack_has,<group>)` is non-empty when STACK names it;
 # `$(call stacked,<targets>)` drops the targets STACK or the host leaves out; check says once on stderr which ones.
-DB_TARGETS  := schema-doc-fresh lint-migrations squawk migrations-append-only test-integration test-obs e2e gen-sqlc gen-atlas-sum
-WEB_TARGETS := lint-web arch-web typecheck-web test-web knip clones-web e2e gen-api-client
+DB_TARGETS  := schema-doc-fresh lint-migrations squawk migrations-append-only test-integration crap-integration test-obs e2e gen-sqlc gen-atlas-sum
+WEB_TARGETS := lint-web arch-web typecheck-web test-web crap-web knip clones-web e2e gen-api-client
 IOS_SWIFT_TARGETS := test-ios lint-ios fmt-check-ios
 IOS_XCODE_TARGETS := xcode-pinned build-ios
 IOS_TARGETS := $(IOS_SWIFT_TARGETS) $(IOS_XCODE_TARGETS)
@@ -63,6 +63,7 @@ TURBO_FORCE = $(if $(CACHED),,--force)
 WITH_ENV := [[ -f .env.local ]] || { echo "no .env.local: run make setup" >&2; exit 1; }; set -a; source .env.local; set +a;
 # The JS workspaces' parent directories: each WEB_GLOBS entry without its /*.
 WEB_DIRS := $(patsubst %/*,%,$(subst :, ,$(WEB_GLOBS)))
+WEB_WORKSPACES := $(patsubst %/package.json,%,$(wildcard $(addsuffix /package.json,$(subst :, ,$(WEB_GLOBS)))))
 # The domains' parent directory (each domain is <DOMAINS_DIR>/<name>): LAYER_GLOB without its /*/*, in API_DIR.
 DOMAINS_DIR := $(patsubst ./%,%,$(API_DIR)/$(patsubst %/*/*,%,$(LAYER_GLOB)))
 # `$(call scoped,<go|web>,<everything>) <command on $$scope>`: in make check, runs the command on the packages or
@@ -128,7 +129,7 @@ db-reset: ## Drop this worktree's database volume (and the obs stack), recreate,
 check: $(HARNESS) ## Fast sensors (warm: <=10s without shell/harness changes, <=60s any: NFR-H3/H4): format, lint, arch, unit tests, secrets, gen-check
 	@$(if $(STACK_OFF),echo "STACK=$(STACK) leaves out: $(sort $(STACK_OFF)) (ADR 0033)" >&2,true)
 	@$(if $(and $(call stack_has,ios),$(HOST_OFF)),echo "this host (not macOS) leaves out: $(HOST_OFF) (ADR 0042)" >&2,true)
-	@$(MAKE) -k -j4 $(call stacked,layout-check no-new-shell lint-go lint-harness arch-go test-go test-analyzers test-harness lint-sh fmt-check-sh test-sh lint-ci secrets schema-doc-fresh docs-links references-pinned swift-resolved fixture-claims rule-lists assumptions approved-check specs-tested lint-web arch-web typecheck-web test-web $(IOS_SWIFT_TARGETS))
+	@$(MAKE) -k -j4 $(call stacked,layout-check no-new-shell lint-go lint-harness arch-go test-go test-analyzers test-harness lint-sh fmt-check-sh test-sh crap-go crap-web lint-ci secrets schema-doc-fresh docs-links references-pinned swift-resolved fixture-claims rule-lists assumptions approved-check specs-tested lint-web arch-web typecheck-web test-web $(IOS_SWIFT_TARGETS))
 	@$(MAKE) gen-check
 	@$(STAMP) "$(if $(findstring i,$(filter-out --%,$(foreach w,$(MAKEFLAGS),$(if $(findstring =,$w),,$w)))),,$(shell $(STAMP)))"
 
@@ -142,9 +143,9 @@ STAMP = BASE_REF="$(BASE_REF)" HARNESS_STACK="$(STACK)" $(HARNESS) check-stamp .
 # CI skips the sensors that run in their own base-branch workflow (contract-gate, harness-integrity).
 CHECK_ALL_SKIP ?=
 check-all: export HARNESS_SCOPE := full
-check-all: check ## Everything: check + integration, contract, migration, security, dead code, orphan scripts, clones, e2e
+check-all: check ## Everything: check + integration, contract, migration, security, dead code, orphan scripts, clones, e2e, mutants
 	@$(MAKE) -k -j4 $(call stacked,$(filter-out $(CHECK_ALL_SKIP),vuln-go vuln-deps lint-migrations squawk migrations-append-only lint-api contract-check knip deadcode-go clones-web docs-quality-shape harness-integrity orphans commits specs specs-frozen))
-	@$(if $(call stacked,test-integration test-obs e2e),$(MAKE) -k $(call stacked,test-integration test-obs e2e),true)
+	@$(MAKE) -k $(call stacked,test-integration crap-integration test-obs e2e mutation-gate)
 
 # A fixture whose target or STACK= tag STACK leaves out is skipped (selftest.sh asks make for STACK_OFF, HOST_OFF and
 # each group's targets).
@@ -210,12 +211,15 @@ e2e-deps: ## System libraries of make e2e's Chromium headless shell (Linux, sudo
 	@[[ -x apps/web/node_modules/.bin/playwright ]] || { echo "no apps/web/node_modules/.bin/playwright: run make deps" >&2; exit 1; }
 	@apps/web/node_modules/.bin/playwright install-deps chromium-headless-shell
 
-##@ Reports
-.PHONY: coverage coverage-fell mutation mutation-scores
+##@ Reports (coverage, mutation score) and the mutation gate (ADR 0051)
+.PHONY: coverage coverage-fell mutation mutation-scores mutation-gate
 # A trend, never a gate (ADR 0020): not in check or check-all; coverage.yml puts it in its job summary,
 # drift.yml compares it with the last scheduled run's. COVERAGE_PREVIOUS=<coverage.tsv> adds the change column.
 COVERAGE_DIR := .cache/coverage
 COVERAGE_TSV := $(COVERAGE_DIR)/coverage.tsv
+# The Go coverage profiles of test-go and test-integration, read by crap-go and crap-integration.
+COVER_UNIT        := $(COVERAGE_DIR)/unit.out
+COVER_INTEGRATION := $(COVERAGE_DIR)/integration.out
 COVERAGE_PREVIOUS ?=
 coverage: ## Unit-test coverage per Go package and JS workspace, as Markdown (.cache/coverage/coverage.tsv)
 	@scripts/harness/coverage.sh collect $(COVERAGE_DIR)
@@ -231,6 +235,9 @@ mutation: $(HARNESS) ## Mutation score and surviving mutants (gremlins, Stryker)
 	@$(HARNESS) mutation report $(MUTATION_DIR)/mutants.tsv "$(MUTATION_SINCE)"
 mutation-scores: $(HARNESS) ## After make mutation: only the score per package, without the surviving mutants (drift.yml's issue)
 	@$(HARNESS) mutation report --scores $(MUTATION_DIR)/mutants.tsv "$(MUTATION_SINCE)"
+# A gate (ADR 0051): in check-all, serial after the integration tests, as gremlins and Stryker each use every core.
+mutation-gate: $(HARNESS) $(TOOLS_STAMP) ## No surviving mutant on the lines added since BASE_REF's merge base (gremlins, Stryker)
+	@$(RUN) mutation-gate test-mutants-killed -- env BASE_REF="$(BASE_REF)" $(HARNESS) mutation-gate .
 # Advisory (ADR 0019): drift.yml feeds this prompt to a read-only agent weekly; locally it is the dry run.
 .PHONY: review-prompt
 review-prompt: ## Prompt of a scheduled review, as drift.yml sends it: make review-prompt REVIEW=security|data-handling|modularity
@@ -274,7 +281,7 @@ $(HARNESS): $(HARNESS_SRC) scripts/tool-versions.env
 	(cd $(API_DIR)/tools/harness && go build -o "$$tmp" .) && "$$tmp" help >/dev/null && mv "$$tmp" $@
 
 ##@ Go sensors
-.PHONY: fmt lint-go lint-harness arch-go test-go test-analyzers test-harness vuln-go deadcode-go
+.PHONY: fmt lint-go lint-harness arch-go test-go crap crap-go test-analyzers test-harness vuln-go deadcode-go
 fmt: $(GCL) ## Auto-format Go, shell and (ios in STACK, on macOS) Swift code
 	@cd $(API_DIR) && $(CURDIR)/$(GCL) fmt ./...
 	@shfmt -w $(SH_FILES)
@@ -297,8 +304,11 @@ lint-harness: $(GCL)
 arch-go:
 	@$(RUN) go-arch-lint go-layers --dir $(API_DIR) -- go-arch-lint check --output-color=false
 
+# go test writes its coverage profile from the start, a package at a time: the profile lands by rename, so a
+# concurrent make check in this worktree (a reviewer subagent's) never reads one half written. It may still read
+# the other run's whole profile, of another scope: crap-go then reports a function at 0% coverage; run it again.
 test-go:
-	@$(call scoped,go,./...) $(RUN) go-test go-tests-pass,api-responses-approved --dir $(API_DIR) -- go test -race $(GO_TEST_COUNT) -short $$scope
+	@trap 'rm -f $(COVER_UNIT).$$$$' EXIT; mkdir -p $(COVERAGE_DIR); $(call scoped,go,./...) $(RUN) go-test go-tests-pass,api-responses-approved --dir $(API_DIR) -- go test -race $(GO_TEST_COUNT) -short -coverprofile=$(CURDIR)/$(COVER_UNIT).$$$$ $$scope && mv -f $(COVER_UNIT).$$$$ $(COVER_UNIT)
 
 test-analyzers:
 	@$(RUN) analyzer-tests go-tests-pass --dir $(API_DIR)/tools/analyzers -- go test $(GO_TEST_COUNT) ./...
@@ -318,7 +328,7 @@ deadcode-go: ## Unreachable Go functions in apps/api and tools/harness (check-al
 	@$(RUN) deadcode go-no-dead-code --dir $(API_DIR) -- bash -c 'set -o pipefail; out="$$(deadcode -test ./... && cd tools/harness && deadcode -test ./... | sed "s|^|tools/harness/|")" || exit 2; [[ -z "$$out" ]] || { echo "$$out"; exit 1; }'
 
 ##@ Web sensors (the workspaces of WEB_GLOBS)
-.PHONY: lint-web arch-web typecheck-web test-web knip clones-web
+.PHONY: lint-web arch-web typecheck-web test-web crap-web knip clones-web
 lint-web:
 	@$(call scoped,web,.) $(RUN) eslint web-no-direct-http,web-domain-pure,web-lint,$(SIZE_RULES) -- eslint --max-warnings=0 $$scope
 
@@ -330,6 +340,16 @@ typecheck-web:
 
 test-web:
 	@$(RUN) vitest web-tests-pass -- turbo run test --output-logs=errors-only $(TURBO_FORCE)
+
+# CRAP <= 10 per hand-written function (rules.md#code-crap, ADR 0051). crap-go reads the profile test-go just wrote,
+# scoped like it; a Go package without unit tests is left to crap-integration (with no db in STACK, judged here).
+# crap-web runs Vitest with coverage itself (crap-typescript), scoped like lint-web, after test-web so a failing
+# test reports first.
+crap: $(call stacked,crap-go crap-web) ## Functions above CRAP 10 (complexity and coverage) in the changed packages
+crap-go: test-go $(HARNESS) $(TOOLS_STAMP)
+	@$(call scoped,go,./...) $(RUN) go-crap code-crap -- $(HARNESS) crap go $(if $(call stack_has,db),,--all) . $(COVER_UNIT) $$scope
+crap-web: test-web $(HARNESS)
+	@$(call scoped,web,$(WEB_WORKSPACES)) $(RUN) crap-typescript code-crap -- $(HARNESS) crap web . $$scope
 
 knip: ## Unused files, exports and dependencies in the JS workspace
 	@$(RUN) knip web-no-dead-code -- knip
@@ -457,7 +477,7 @@ upstream-drift: $(HARNESS) ## oasdiff breaking changes from each vendored upstre
 	@$(RUN) upstream-drift api-upstream-no-breaking-change -- scripts/harness/upstream-drift.sh
 
 ##@ Database
-.PHONY: lint-migrations squawk migrations-append-only gen-schema-doc schema-doc-fresh test-integration test-scaffold
+.PHONY: lint-migrations squawk migrations-append-only gen-schema-doc schema-doc-fresh test-integration crap-integration test-scaffold
 BASE_REF ?= $(shell scripts/harness/merge-base.sh --ref)
 ATLAS_LINT_SCOPE ?= --git-base "$(BASE_REF)"
 
@@ -477,7 +497,9 @@ schema-doc-fresh:
 	@$(RUN) schema-doc db-schema-doc-fresh -- scripts/gen-schema-doc.sh --check
 
 test-integration: ## Integration tests against the worktree's Postgres (.env.local)
-	@$(WITH_ENV) unset "$${!OTEL_@}"; $(RUN) go-integration go-tests-pass --dir $(API_DIR) -- go test -race -count=1 -tags=integration ./...
+	@trap 'rm -f $(COVER_INTEGRATION).$$$$' EXIT; mkdir -p $(COVERAGE_DIR); $(WITH_ENV) unset "$${!OTEL_@}"; $(RUN) go-integration go-tests-pass --dir $(API_DIR) -- go test -race -count=1 -coverprofile=$(CURDIR)/$(COVER_INTEGRATION).$$$$ -coverpkg=./... -tags=integration ./... && mv -f $(COVER_INTEGRATION).$$$$ $(COVER_INTEGRATION)
+crap-integration: test-integration $(HARNESS) $(TOOLS_STAMP) ## CRAP <= 10 of every Go package on unit plus integration coverage, counted across packages (make check-all)
+	@$(RUN) go-crap-integration code-crap -- $(HARNESS) crap go --integration . $(COVER_INTEGRATION) ./...
 
 # CI's generator probe (ci.yml): a scaffold whose tests compile but skip or vanish would pass test-integration.
 test-scaffold: ## After make new-domain NAME=<name>: each of its scaffolded tests ran and passed, none skipped (NFR-B1)

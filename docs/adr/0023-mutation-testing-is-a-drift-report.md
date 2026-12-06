@@ -1,6 +1,6 @@
 # ADR 0023: Mutation testing is a weekly drift report, never a gate (extends 0020)
 
-Status: accepted · 2026-10-29
+Status: accepted · 2026-10-29 · partly superseded 2026-12-06 by [ADR 0051](0051-crap-and-mutation-gates.md) (proposed), its "never a gate" part (a surviving mutant on a line the change adds fails `make check-all`; the weekly report stays)
 
 ## Context
 Exec plan 0003 (P2.6) asks for mutation testing. [ADR 0020](0020-test-coverage-is-a-trend.md) reports

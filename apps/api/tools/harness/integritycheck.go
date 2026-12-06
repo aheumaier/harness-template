@@ -5,7 +5,8 @@ package main
 //
 //	[harness-suppression-reason]   an added suppression lacks `reason: … (rule: <id>)` on its line, names an
 //	                               id that is not a `### <id>` heading in docs/harness/rules.md, or is an
-//	                               @ts-ignore/@ts-nocheck/jscpd:ignore/swift-format-ignore (never allowed)
+//	                               @ts-ignore/@ts-nocheck/jscpd:ignore/swift-format-ignore, a coverage ignore
+//	                               hint, gocyclo:ignore, Stryker disable or a Go //line directive (never allowed)
 //	[harness-config-not-loosened]  a harness config (`config` in protected-paths.txt) gained or lost a
 //	                               non-comment line (a shebang is not a comment), was added without one, or
 //	                               changed its file mode (a hook without its x bit no longer runs).
@@ -35,13 +36,40 @@ var (
 		":!:scripts/harness/fixtures/*/files/*", ":!:.specify/*"}
 	// jscpd honours `jscpd:ignore-start`/`-end` comments; repo-no-clones has no sanctioned exception there.
 	// swift-format honours `swift-format-ignore` only with nothing after the rule names, so no reason fits on
-	// its line (ADR 0043).
-	neverRE = regexp.MustCompile(`(@ts-ignore|@ts-nocheck|jscpd:ignore|swift-format-ignore)`)
+	// its line (ADR 0043). The CRAP and mutation gates have no sanctioned exception but an equivalent mutant's
+	// reason (ADR 0051): coverage ignore hints, go-crap's `go-crap:ignore` and `gocyclo:ignore`, Stryker's `Stryker
+	// disable` and a Go `//line` directive (it moves a function to a file the gate does not judge) are never allowed.
+	// The coverage tools take any whitespace, Unicode and newlines included, between the tool and `ignore`: any run
+	// of non-letters and non-digits counts, as in suppressionRE.
+	neverRE = regexp.MustCompile(`(?m)(@ts-ignore|@ts-nocheck|jscpd:ignore|swift-format-ignore|(?:v8|c8|istanbul|node:coverage)[^\pL\pN]+ignore|(?:go-crap|gocyclo):ignore|[Ss]tryker[[:space:]]+disable|(?:^//|/\*)line\b)`)
 	// SwiftLint skips Foundation's whitespace and newlines (U+200B too, on macOS) before `disable`: any run of
 	// non-letters and non-digits there counts, so no invisible character hides a suppression.
 	suppressionRE = regexp.MustCompile(`(//[[:space:]]*(nolint|lint:(file-)?ignore)|eslint-disable|/\*[[:space:]]*eslint[[:space:]]|@ts-expect-error|#[[:space:]]*shellcheck[[:space:]]+disable|atlas:nolint|squawk-ignore|swiftlint:[^\pL\pN]*disable)`)
 	reasonRE      = regexp.MustCompile(`reason: .+\(rule: ([a-z0-9-]+)\)`)
 )
+
+// neverAllowed maps the index of each added row in rows that holds the start of a neverRE marker to the first such
+// marker, its whitespace folded. A run of consecutive added lines of a file is read as one text: a coverage tool reads
+// a hint split over lines (`/* v8` on one, `ignore if */` on the next) as one.
+func neverAllowed(rows []change) map[int]string {
+	never := map[int]string{}
+	for i := 0; i < len(rows); {
+		j := i
+		var texts []string
+		for ; j < len(rows) && rows[j].added && rows[j].path == rows[i].path && rows[j].line == rows[i].line+j-i; j++ {
+			texts = append(texts, rows[j].text)
+		}
+		text := strings.Join(texts, "\n")
+		for _, m := range neverRE.FindAllStringSubmatchIndex(text, -1) {
+			k := i + strings.Count(text[:m[0]], "\n")
+			if _, ok := never[k]; !ok {
+				never[k] = strings.Join(strings.Fields(text[m[2]:m[3]]), " ")
+			}
+		}
+		i = max(j, i+1)
+	}
+	return never
+}
 
 func init() {
 	commands.register(rootSensor("integrity-check",
@@ -75,16 +103,17 @@ func integrityCheck(w world, own, root, baseRef string, approved bool) (bool, er
 	if err != nil {
 		return false, err
 	}
-	rows, err := changes(w, root, base, suppressionPathspecs(l))
+	rows, err := trimmedChanges(w, root, base, suppressionPathspecs(l))
 	if err != nil {
 		return false, err
 	}
-	for _, c := range rows {
+	never := neverAllowed(rows)
+	for i, c := range rows {
 		if !c.added {
 			continue
 		}
-		if m := neverRE.FindStringSubmatch(c.text); m != nil {
-			report("%s:%d: %s is never allowed [harness-suppression-reason]", c.path, c.line, m[1])
+		if m, ok := never[i]; ok {
+			report("%s:%d: %s is never allowed [harness-suppression-reason]", c.path, c.line, m)
 		} else if !suppressionRE.MatchString(c.text) {
 			continue
 		} else if m := reasonRE.FindStringSubmatch(c.text); m == nil {
@@ -105,7 +134,7 @@ func integrityCheck(w world, own, root, baseRef string, approved bool) (bool, er
 		return false, fmt.Errorf("no `config` entries in %s: refusing to pass without checking harness configs", protected)
 	}
 	if !approved {
-		rows, err := changes(w, root, base, configs)
+		rows, err := trimmedChanges(w, root, base, configs)
 		if err != nil {
 			return false, err
 		}
@@ -207,35 +236,13 @@ func modeChanges(w world, root, base string, pathspecs []string) ([][3]string, e
 	return modes, nil
 }
 
-// changes lists the lines added and removed since base in the files matching pathspecs; untracked files
-// count as added.
-func changes(w world, root, base string, pathspecs []string) ([]change, error) {
-	var rows []change
-	untracked, err := w.git(root, append([]string{"ls-files", "-z", "-o", "--exclude-standard", "--"}, pathspecs...)...)
-	if err != nil {
-		return nil, err
+// trimmedChanges is changes with each line's text through trimTabs.
+func trimmedChanges(w world, root, base string, pathspecs []string) ([]change, error) {
+	rows, err := changes(w, root, base, pathspecs)
+	for i := range rows {
+		rows[i].text = trimTabs(rows[i].text)
 	}
-	for _, f := range strings.Split(string(untracked), "\x00") {
-		if f == "" {
-			continue
-		}
-		b, err := os.ReadFile(filepath.Join(root, f))
-		if err != nil {
-			return nil, err
-		}
-		for i, l := range splitLines(b) {
-			rows = append(rows, change{f, i + 1, true, trimTabs(l)})
-		}
-	}
-	diff, err := diffLines(w, root, []string{base}, pathspecs)
-	if err != nil {
-		return nil, err
-	}
-	for _, c := range diff {
-		c.text = trimTabs(c.text)
-		rows = append(rows, c)
-	}
-	return rows, nil
+	return rows, err
 }
 
 // trimTabs strips the leading and trailing tabs that the shell version's `IFS=$'\t' read` dropped, so a

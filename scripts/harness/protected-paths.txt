@@ -11,6 +11,7 @@
 *.dependency-cruiser.* config
 *eslint.config.* config
 *stryker.config.* config
+*vitest.config.* config
 *playwright.config.* config
 apps/web/e2e/global-setup.ts config
 *.spectral.yaml config
