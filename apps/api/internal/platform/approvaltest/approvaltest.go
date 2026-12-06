@@ -20,7 +20,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -33,10 +32,6 @@ const Dir = "testdata/approved"
 const Env = "APPROVE_RESPONSES"
 
 var (
-	operationIDRE = regexp.MustCompile(`^[a-z][A-Za-z0-9]*$`)
-	// caseRE is lower case only: two cases differing in case alone would be one file on macOS.
-	caseRE = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-
 	// written maps each file approved in this run (one test binary, so one package) to its rendering.
 	written   = map[string][]byte{}
 	writtenMu sync.Mutex
@@ -51,34 +46,14 @@ type File struct {
 	Body    json.RawMessage   `json:"body,omitempty"`
 }
 
-// Option changes what Verify pins.
-type Option func(*options)
-
-type options struct{ caseName string }
-
-// Case names one of several responses an operation returns with the same status (two different 404s, say):
-// the file becomes <operationId>.<status>.<name>.json. name is lower-case kebab-case.
-func Case(name string) Option { return func(o *options) { o.caseName = name } }
-
 // Verify compares rec with the approved file for operationID and rec's status code. The response must be
 // deterministic: send a fixed X-Request-Id and fake whatever reads the clock or the network.
 func Verify(t testing.TB, operationID string, rec *httptest.ResponseRecorder, opts ...Option) {
 	t.Helper()
-	var o options
-	for _, opt := range opts {
-		opt(&o)
+	name, err := fileName(operationID, rec.Code, opts)
+	if err != nil {
+		t.Fatalf("approvaltest.Verify: %v", err)
 	}
-	if !operationIDRE.MatchString(operationID) {
-		t.Fatalf("approvaltest.Verify: %q is not a camelCase operationId from api/openapi.yaml", operationID)
-	}
-	name := fmt.Sprintf("%s.%d", operationID, rec.Code)
-	if o.caseName != "" {
-		if !caseRE.MatchString(o.caseName) {
-			t.Fatalf("approvaltest.Verify: case %q is not lower-case kebab-case", o.caseName)
-		}
-		name += "." + o.caseName
-	}
-	name += ".json"
 	file := path.Join(Dir, name)
 	approve, err := approveMode()
 	if err != nil {
