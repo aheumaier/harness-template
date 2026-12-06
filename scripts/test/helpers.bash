@@ -49,6 +49,7 @@ sandbox() {
     cp "$REPO/$f" "$SANDBOX/$f"
   done
   git -C "$SANDBOX" init -q
+  mkdir -p "$SANDBOX/.git/info"                    # absent under a git template without info/
   printf '/.bin/\n' >>"$SANDBOX/.git/info/exclude" # a sandboxed .bin/harness (9 MB) is never committed
 }
 

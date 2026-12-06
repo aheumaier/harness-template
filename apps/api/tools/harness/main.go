@@ -30,8 +30,9 @@
 //     packageClauseRE, generatedGo, generatedHeader, the protectedPath type, protectedPaths, pathspecMatch, pathspecMatchFold, matchesAny, matchesAnyFold, isRegular, resolveExisting;
 //   - diff.go: the change type, diffLines, changes, splitLines;
 //   - json.go: readJSON, pointer, jsonOf;
-//   - treekey.go: the treeKey type, its methods source, stamped and stamp, greenStamp, noBase and the world methods
-//     treeKey, workingTree and contentHash (ADR 0048);
+//   - treekey.go: the treeKey type, its methods source, stamped and stamp, greenStamp, noBase, stampHolds and
+//     writeStamp (a stamp file holding any key), and the world methods treeKey, workingTree, contentHash and
+//     fileSum (ADR 0048);
 //   - markdown.go: markdown, plainText, hasLine, the ruleHeading type and ruleHeadings;
 //   - in tests, helpers_test.go: testWorld builds a world from testEnv (the process's environment without a
 //     caller's HARNESS_*, BASE_REF and PR_TITLE, plus the test's variables); runTest and runHook dispatch a

@@ -176,7 +176,7 @@ be guarding a mistake agents stopped making, or it may be dead.
 
 - `make check` runs with `HARNESS_SCOPE=changed`. A sensor is skipped only when none of its inputs **and no
   harness file** changed since the merge base ([`harness unchanged`](../apps/api/tools/harness/unchanged.go),
-  [affected.sh](../scripts/harness/affected.sh)); any error means run. Go lint and tests, and TS lint and architecture, run only for
+  [`harness affected`](../apps/api/tools/harness/affected.go)); any error means run. Go lint and tests, and TS lint and architecture, run only for
   packages affected by the change; TS typecheck and tests always run and rely on the Turborepo cache. This took `make check` from 42–60 s to about 2 s on a one-file change.
 - `make check-all` and CI run with `HARNESS_SCOPE=full`, uncached.
 - [timing.sh](../scripts/harness/timing.sh) times every sensor and hook against
@@ -287,7 +287,7 @@ own gate ([ADR 0006](adr/0006-contract-gate.md)).
 |------|--------|------|
 | `api-*` style rules (kebab paths, camelCase, operationId, documented errors, problem+json) | Spectral, [.spectral.yaml](../.spectral.yaml) | per-edit hook on `openapi.yaml`, `check-all` |
 | [api-no-breaking-change](harness/rules.md#api-no-breaking-change) | oasdiff vs merge base | required CI check, run from the **base branch**; waived only by a code owner's `breaking-change-approved` label |
-| [gen-up-to-date](harness/rules.md#gen-up-to-date) | [gen-check.sh](../scripts/harness/gen-check.sh): hash generated files, run `make gen`, fail if anything changed | `make check` (skipped by stamp when no generator input changed) |
+| [gen-up-to-date](harness/rules.md#gen-up-to-date) | [`harness gen-check`](../apps/api/tools/harness/gencheck.go): hash generated files, run `make gen`, fail if anything changed | `make check` (skipped by stamp when no generator input changed) |
 | editing a generated file | per-edit hook refuses `*.gen.go`, `store/`, `api-client/src/gen/` and tells the agent to run `make gen` | per edit |
 | [api-responses-approved](harness/rules.md#api-responses-approved), [api-approved-match-contract](harness/rules.md#api-approved-match-contract) | approval tests pin handler responses; a checker validates each approved file against the contract | `make check` |
 

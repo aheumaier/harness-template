@@ -745,3 +745,25 @@ template's subcommand uncalled; the analyzers plugin already registers from `ini
     last tool's).
   - **Not changed, noted:** with `API_DIR=.` a root Go file is reported as package `main.go`, as the script did;
     `collect .` clears `go.out`, `coverage.tsv`, `ws/` and `test.log` in the working directory.
+- 2026-12-07: slice 4, `merge-base.sh`, `unchanged.sh`, `affected.sh` and `gen-check.sh` become `harness
+  merge-base [--ref]`, `unchanged`, `affected go|web` and `gen-check [--unchanged]`. The callers (the Makefile's
+  `scoped` macro, the shell sensors, `ci.yml`, the bats sandboxes) call the binary; there are no shims. Measured
+  on an Apple Silicon Mac.
+  - **Tests.** The 4 bats files take 12.77 s (medians of 3; 0.77, 2.17, 5.24 and 4.59 s). The Go tests that
+    replace them take about 1.3 s (load avg ~12), 1.9 s at load avg 35. Bats left: 359 tests in 39 files.
+    `make check` after a one-line change to a harness file: 203 s before, 199 s after (load avg ~12), and 172 s
+    after the rebase onto `22e7439` (load avg 35). It is still nearly all bats (167 s), as expected until slice 11.
+  - **Lines.** Removed scripts 216 and bats 409 (with `helpers.bash` and the other bats files: +44 −409). Added
+    Go +641 −32 and Go tests +788 −1. Shell +37 −216.
+  - **Behaviour changes.** A usage error exits 64 (ADR 0045); every caller reads any non-zero as "run". A missing
+    `protected-paths.txt` now means run (the script went on without it). A `go.work` or `go.work.sum` change, a
+    `.go` file outside `API_DIR`, or one under its `tools/`, now runs everything. A generated file that `make gen`
+    deletes is a `gen-check` finding. `gen-check`'s stamp format changed, so an old stamp causes one extra
+    regenerate. An unreadable file fails closed (the script skipped it), and extra arguments are usage errors (the
+    script ignored them). `contract-check.sh` exits 2 with a rebuild hint when `.bin/harness` cannot give the
+    default `BASE_REF`. The Makefile's `BASE_REF` default stays plain git, pinned to `merge-base --ref` by
+    `TestMakeBaseRefIsMergeBaseRef`. The test binary stands in for `turbo` (`fakeTurbo` on `fakesOnPath`).
+  - **Review.** Go, code, shell, reuse, senior-architect and evasion reviewers; all but evasion re-ran once. The
+    evasion review found 9 ways past the sensors, all already in the scripts. Three are fixed, each with a test that
+    kills its mutation; the rest are TD-206 (`gen-check`) and TD-207 (`affected`). TD-202 records that `unchanged`
+    trusts what it is handed.

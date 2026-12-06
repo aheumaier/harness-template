@@ -3,7 +3,7 @@ package main
 // unchanged: the scope gate (rules.md#harness-scope, ADR 0013). Exit 0 when a sensor may be skipped because none
 // of its inputs changed, 1 when it must run.
 //
-//	harness unchanged <pathspec>...   (Makefile: lint-harness, test-harness, the sh_sensor and scoped macros, …)
+//	harness unchanged <pathspec>...   (Makefile: lint-harness, test-harness, the sh_sensor macro, …; affected)
 //
 // Skips only in HARNESS_SCOPE=changed (the default, make check); make check-all and CI export HARNESS_SCOPE=full
 // and run everything. A change is anything between the merge base (merge-base) and the working tree, staged or
@@ -34,7 +34,7 @@ func init() {
 
 // unchanged reports whether a sensor reading pathspecs in the repo that holds dir may be skipped.
 func unchanged(w world, dir string, pathspecs []string) bool {
-	if scope := w.getenv("HARNESS_SCOPE"); scope != "" && scope != "changed" {
+	if !scopeChanged(w) {
 		return false
 	}
 	top, err := w.git(dir, "rev-parse", "--show-toplevel")
@@ -57,6 +57,13 @@ func unchanged(w world, dir string, pathspecs []string) bool {
 	if _, err := w.git(root, append([]string{"diff", "--quiet", base}, specs...)...); err != nil {
 		return false
 	}
-	untracked, err := w.git(root, append([]string{"ls-files", "-o", "--exclude-standard"}, specs...)...)
+	untracked, err := w.lsFiles(root, append([]string{"-o", "--exclude-standard"}, specs...)...)
 	return err == nil && len(untracked) == 0
+}
+
+// scopeChanged reports whether HARNESS_SCOPE is `changed`, the only scope that may skip a sensor (empty means
+// changed).
+func scopeChanged(w world) bool {
+	scope := w.getenv("HARNESS_SCOPE")
+	return scope == "" || scope == "changed"
 }

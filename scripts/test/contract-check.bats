@@ -72,6 +72,15 @@ check() { BASE_REF=main run "$@" "$SANDBOX/scripts/harness/contract-check.sh"; }
   has 'vendor this contract (CONTRACT_CONSUMERS), which the approval must cover: github.com/acme/web github.com/acme/app'
 }
 
+@test "fails closed when BASE_REF does not resolve, or when .bin/harness cannot give the default BASE_REF" {
+  BASE_REF=nope run -2 "$SANDBOX/scripts/harness/contract-check.sh"
+  has 'is not a commit'
+  has 'could not find the merge base with BASE_REF'
+  BASE_REF='' HARNESS="$BATS_TEST_TMPDIR/none" run -2 "$SANDBOX/scripts/harness/contract-check.sh"
+  has 'could not find the default BASE_REF'
+  has 'make .bin/harness'
+}
+
 @test "a spec oasdiff cannot load fails closed with exit 2, even with the human label" {
   printf 'openapi: 3.0.3\ninfo: { title: t, version: "1" }\npaths: 7\n' >"$SANDBOX/api/openapi.yaml"
   BREAKING_CHANGE_APPROVED=1 check -2

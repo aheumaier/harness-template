@@ -21,6 +21,7 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT" || exit 1
+HARNESS="${HARNESS:-$ROOT/.bin/harness}"
 mode="${1:-}"
 staged=0
 case "$mode ${2:-}" in
@@ -44,8 +45,8 @@ files() { # NUL-separated paths to scan
   local base
   if ((staged)); then # added, copied, modified, renamed or type-changed; GIT_INDEX_FILE is git commit's index
     git diff -z --cached --name-only --no-renames --diff-filter=ACMRT --
-  elif [[ "$mode" == secret ]] && .bin/harness unchanged trivy.yaml &&
-    base="$(.bin/harness merge-base 2>/dev/null)"; then
+  elif [[ "$mode" == secret ]] && "$HARNESS" unchanged trivy.yaml &&
+    base="$("$HARNESS" merge-base 2>/dev/null)"; then
     git diff -z --name-only --no-renames "$base" -- && git ls-files -z -o --exclude-standard
   else
     git ls-files -z -co --exclude-standard

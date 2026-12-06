@@ -70,19 +70,22 @@ func (w world) diskHash(root string) (string, error) {
 
 // contentHash is hashFiles by each regular file's content.
 func (w world) contentHash(root string, files []string) (string, error) {
-	return w.hashFiles(root, files, func(path string, _ fs.FileInfo) (string, error) {
-		f, err := os.Open(path)
-		if err != nil {
-			return "", err
-		}
-		defer f.Close()
-		if w.ctx != nil {
-			defer context.AfterFunc(w.ctx, func() { _ = f.Close() })() // ends the read of a huge file
-		}
-		h := sha256.New()
-		_, err = io.Copy(h, f)
-		return fmt.Sprintf("%x", h.Sum(nil)), err
-	})
+	return w.hashFiles(root, files, func(path string, _ fs.FileInfo) (string, error) { return w.fileSum(path) })
+}
+
+// fileSum is the SHA-256 of the content of the file at path, read through a link.
+func (w world) fileSum(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	if w.ctx != nil {
+		defer context.AfterFunc(w.ctx, func() { _ = f.Close() })() // ends the read of a huge file
+	}
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	return fmt.Sprintf("%x", h.Sum(nil)), err
 }
 
 // churn matches ignored files that the work after a check rewrites: caches, logs, SwiftPM and Xcode output, editor
@@ -205,13 +208,19 @@ const (
 )
 
 // stamped reports whether k is the key in the stamp.
-func (k treeKey) stamped(root, stamp string) bool {
+func (k treeKey) stamped(root, stamp string) bool { return stampHolds(root, stamp, k.String()) }
+
+// stamp writes k to the stamp.
+func (k treeKey) stamp(root, stamp string) error { return writeStamp(root, stamp, k.String()) }
+
+// stampHolds reports whether key is the one in the stamp, a file relative to root.
+func stampHolds(root, stamp, key string) bool {
 	b, err := os.ReadFile(filepath.Join(root, stamp))
-	return err == nil && string(b) == k.String()+"\n"
+	return err == nil && string(b) == key+"\n"
 }
 
-// stamp writes k to the stamp. The write is a rename, so two runs at once never leave a mix of both.
-func (k treeKey) stamp(root, stamp string) error {
+// writeStamp writes key to the stamp. The write is a rename, so two runs at once never leave a mix of both.
+func writeStamp(root, stamp, key string) error {
 	file := filepath.Join(root, stamp)
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return err
@@ -221,7 +230,7 @@ func (k treeKey) stamp(root, stamp string) error {
 		return err
 	}
 	defer os.Remove(tmp.Name()) // gone after the rename
-	_, err = fmt.Fprintln(tmp, k)
+	_, err = fmt.Fprintln(tmp, key)
 	if err := errors.Join(err, tmp.Close()); err != nil {
 		return err
 	}

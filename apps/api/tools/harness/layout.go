@@ -251,7 +251,7 @@ func (l layout) problems(w world, root string) ([]string, error) {
 		}
 	}
 	if l.has("ios") {
-		// A clean relative path: git refuses one outside the repo, and affected.sh compares IOS_DIR as text.
+		// A clean relative path: git refuses one outside the repo, and `harness affected` compares IOS_DIR as text.
 		dir := l.get("IOS_DIR")
 		switch {
 		case l.lines["IOS_DIR"] == 0:

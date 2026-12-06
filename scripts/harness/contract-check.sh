@@ -15,8 +15,17 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/layout.sh" || exit 2 # SPEC, CONTRACT_CONSUMERS
 cd "${HARNESS_ROOT:-$HERE/../..}"
 HARNESS="${HARNESS:-$HERE/../../.bin/harness}"
-BASE_REF="${BASE_REF:-$("$HARNESS" merge-base --ref)}"
-base_commit="$(BASE_REF="$BASE_REF" "$HARNESS" merge-base)"
+hint='if .bin/harness is missing or out of date, run `make .bin/harness`'
+if [[ -z "${BASE_REF:-}" ]]; then
+  BASE_REF="$("$HARNESS" merge-base --ref)" || {
+    echo "contract-check: could not find the default BASE_REF (reason above); $hint" >&2
+    exit 2
+  }
+fi
+base_commit="$(BASE_REF="$BASE_REF" "$HARNESS" merge-base)" || {
+  echo "contract-check: could not find the merge base with BASE_REF (reason above); $hint" >&2
+  exit 2
+}
 # One file, internal refs only: oasdiff would follow an external $ref (URL or path) from the PR's spec, and
 # a change in a referenced file would not count as a spec change in contract-gate.yml.
 status=0
