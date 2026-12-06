@@ -164,7 +164,7 @@ func (w world) check(root string) ([]byte, error) {
 	defer f.Close()
 	w.environ = slices.DeleteFunc(slices.Clone(w.environ), func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
-		return strings.HasPrefix(k, "MAKE") || k == "MFLAGS" || k == "GNUMAKEFLAGS"
+		return isMakeVar(k)
 	})
 	cmd := w.command("make", "check")
 	cmd.Dir, cmd.Stdout, cmd.Stderr = root, f, f

@@ -1,6 +1,6 @@
 # ADR 0049: Scenarios a user sees are traced by tests that run the app (amends 0036, 0039)
 
-Status: proposed · 2026-11-26 · amends [ADR 0036](0036-acceptance-scenarios-are-traced-to-tests.md) and
+Status: accepted · 2026-11-30 (proposed 2026-11-26) · amends [ADR 0036](0036-acceptance-scenarios-are-traced-to-tests.md) and
 [ADR 0039](0039-tests-are-written-apart-from-the-implementation.md)
 
 Slice V5 of [exec plan 0006](../exec-plans/active/0006-anthropic-harness-gaps.md), gap A1, built first in Phase 1
@@ -8,6 +8,10 @@ by the owner's ruling of 2026-11-26 ([ADR 0046](0046-agent-verdicts-are-advisory
 trial). On acceptance the notes on ADR 0036 and ADR 0039 lose their "proposed" and name what was ruled; if this
 ADR is withdrawn, the notes are removed. Each question with two options ends in the owner's ruling; on
 2026-11-26 the owner ruled the recommended option on all five, the fourth for now (question 4).
+
+**Accepted on 2026-11-30 by the owner** as it stands. From here this ADR changes only through a new ADR.
+Question 4's ruling stays "for now" ([TD-179](../exec-plans/tech-debt-tracker.md)), and the check under
+Consequences that runs a test commit's tests red stays a proposal until its CI cost is measured.
 
 ## Context
 - **ADR 0036 counts any test.** `specs-scenarios-tested` passes a scenario when its id appears in any product test

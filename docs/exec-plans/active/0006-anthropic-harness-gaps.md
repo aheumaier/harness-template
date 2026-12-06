@@ -66,7 +66,7 @@ nothing (0003 loop prompt), orchestrator and lanes, builder and checker kept apa
 |---|-------|----------------|-------|
 | 0 | Decision | ADR 0046 proposed: what an app-driving evaluator's verdict counts for, agent evals as a drift report, the assumption ledger (amends 0019, 0032, 0039). The stop gate and the frozen-tests rule get their own ADRs with S2 and T1 | done 2026-11-24 |
 | 1 | Evaluator runs the app (A1) | Trial result recorded in ADR 0046 while it is still proposed, then the ADR accepted (result 2026-11-26: bar missed; the owner overrode the outcome, see V1). V5's ADR decided and its sensor built: how a scenario a user sees is proven against the running app; `app-evaluator` confined by hooks and run on demand as an explorer; an accepted finding is a committed journey in `make e2e` | open |
-| 2 | Done gate at stop (A2) | Stopping the main session with a changed tree and a red `make check` is blocked once with the sensor output or, past 15 s, with the request to run it; budget and escape rules hold | open |
+| 2 | Done gate at stop (A2) | Stopping the main session with a changed tree and a red `make check` is blocked once with the sensor output or, past 15 s, with the request to run it; budget and escape rules hold | done 2026-11-27 |
 | 3 | Agent evals (A3) | `make agent-evals` reports hit rate, false positives, run-to-run flips and cost per agent; result appears in the weekly drift issue once TD-38 is paid | open |
 | 4 | Measure and prune (A4, A5) | Every agent, skill, hook and loop prompt has an assumption row, checked by a sensor; each reviewer has a measured `model:` or is folded; stale rows listed weekly | open |
 | 5 | Frozen tests (A6) | A changed or deleted `test-writer` line without a spec change or a later test commit fails `make check-all`; TD-125 paid | open |
@@ -87,20 +87,20 @@ PR; **–** needs none.
   on 2026-11-26, numbers in ADR 0046, bar missed, kept as an explorer by the owner's override; ADR 0046
   accepted 2026-11-29; cases handed to the product's owner and clone removed (owner's statement, 2026-11-29)
 - [x] V5 H e0d2fab, aa705d0 — with `db`, any test traced a scenario a user sees → only a journey or an
-  integration test does, unless it ends with `(unit: <reason>)`; `test-writer` writes them; ADR 0049, proposed
+  integration test does, unless it ends with `(unit: <reason>)`; `test-writer` writes them; ADR 0049, accepted 2026-11-30
   (`specs-tested` 0.03 s → 0.03 s warm on a tree with a spec)
 - [ ] V2 H `app-evaluator` agent file, its hook confinement and a 3 USD cost cap per run
 - [ ] V3 H finding-to-journey rule: `drive-app` skill and `code-reviewer` updated
 - [ ] V4 H wiring: when to run the explorer (`CLAUDE.md`, loop prompts' checker step, PR template line)
 - [x] S1 – 2d78eb2 — Stop-hook behaviour taken from a summary → verified against the hooks reference on
   2026-11-24; `stop_hook_active` tells a repeated stop, so no marker file per session is needed
-- [x] S2 – 93dc5f2 — `.bin/harness stop-gate`, its Stop hook, rule `harness-stop-is-green` and ADR 0048, proposed;
+- [x] S2 – 93dc5f2 — `.bin/harness stop-gate`, its Stop hook, rule `harness-stop-is-green` and ADR 0048, accepted 2026-11-30;
   one stop on 2026-11-25: 0.45 s on a stamped tree (0.2 s before the key held ignored files), 2.6 s (red) and 3.1 s
   (green) on a one-file Go edit with warm caches (both before it), 15.3–15.7 s at the limit (harness edits, cold Go caches)
 - [x] E1 H 6b83eef — no case with a known answer for any agent → nine `code-reviewer` cases (five planted, four
   clean) under `scripts/harness/agent-evals/`, held to the format of `docs/harness/agent-evals.md` by a Go
   test; the format covers product-owned `app-evaluator` cases. No runner yet (E2)
-- [ ] E2 H `.bin/harness agent-evals` and `make agent-evals`
+- [x] E2 H a53bee2 — no runner → `.bin/harness agent-evals` and `make agent-evals`; no model run yet
 - [ ] E3 H corpora for the other reviewers; weekly run in `drift.yml`
 - [x] M1 – 6b87c40 — no record of what any agent, hook, skill or loop prompt assumes → `docs/harness/assumptions.md`
   with 21 rows and `harness-assumptions-listed` in `make check` (two fixtures). No row has a trial on its own
@@ -108,7 +108,7 @@ PR; **–** needs none.
 - [ ] M2 H model trial per reviewer, numbers in the ledger (`docs/harness/*` is protected)
 - [ ] M3 H `model:` set, reviewers folded or retired as M2 decides; `CLAUDE.md` trigger list updated
 - [ ] M4 H stale assumption rows in the weekly drift report
-- [x] T1 – ca125d8 — `specs-tests-frozen` in `check-all` and ADR 0047, proposed; time of `make specs-frozen` on
+- [x] T1 – ca125d8 — `specs-tests-frozen` in `check-all` and ADR 0047, accepted 2026-11-30; time of `make specs-frozen` on
   2026-11-25: 0.15 s without test commits, 1.4 s with 5 test commits in 105, 2.1 s with 20 loosened lines
 - [ ] T2 H `pr-review` passes the since-test-commit diff (pays TD-125)
 
@@ -551,3 +551,24 @@ the Go port of `pr-review` (plan 0005), not in the shell script.
   not change), the rest are named in agent-evals.md.
   For E2: the reviewer prints absolute paths; the agent must run in a copy of the tree without the corpus;
   M2's runs need a tree on which `make check` is green.
+- 2026-11-30 — The owner accepted ADRs 0047, 0048 and 0049 as they stand. Phase 2 is done (S2 merged
+  2026-11-27). ADR 0049's question 4 stays "for now" and its red-first check a proposal (TD-179). Phase 5 waits
+  for T2 (TD-125).
+- 2026-12-01 — E2 built: `make agent-evals` ([agent-evals.md](../../harness/agent-evals.md), "Running the
+  cases"). **No model has run under it yet**: a run costs about 1 USD, so the first one waits for a human's
+  word. Tested with a stand-in `claude` only: the Go tests, and one run of the real command on a template case
+  with a stand-in that runs `make check` in the copy (green, 49 s). Not verified until a real run: that
+  `claude -p --agent` applies the agent file's hook headless, the names of the JSON result's fields (read from
+  Claude Code 2.1.333, CI pins 2.1.300), what the agent's tools let it read outside the copy, and whether the
+  grader reads a model's answer as it reads the written ones. Deviations: besides the plan's numbers the row
+  counts wrong verdicts, hits of a `FINDING` without ids, other findings on planted cases and failed runs; a
+  case with a failed run is in no hit count. `evasion-reviewer` reproduced 15 problems (the archive with the
+  corpus one folder above the agent, failed runs counted as misses, absolute paths not stripped behind
+  macOS's `/var` link, prose read as the verdict, eleven finding shapes not read, the case folder in the
+  agent's environment, Ctrl-C leaving the copy). Those are closed; left open and named in agent-evals.md: a
+  finding credited for its path and id whatever it says, files git ignores kept between runs, no barrier
+  but the agent's own tools against reading outside the copy, a root file without an extension or `APPROVED`
+  not read, and no row for an interrupted run (the cost of its finished runs is printed). `code-reviewer`
+  found that the `TEST_COMMIT_DIFF` file never reached the prompt (a shadowed field, no test); fixed with a
+  test. E1's guide named one case's expected verdict; that note
+  is now in the case. E1's line above names the branch commit; on `main` it is `b5b97e4`.
