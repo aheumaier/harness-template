@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
 	"sync"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
@@ -136,7 +137,8 @@ func tracerProvider(ctx context.Context, cfg Config, res *resource.Resource) (*s
 	opts := []sdktrace.TracerProviderOption{sdktrace.WithResource(res)}
 	switch cfg.Traces {
 	case ExporterStdout:
-		exp, err := stdouttrace.New(stdouttrace.WithPrettyPrint())
+		// os.Stdout as it is now: stdouttrace's default is the one at its package init.
+		exp, err := stdouttrace.New(stdouttrace.WithPrettyPrint(), stdouttrace.WithWriter(os.Stdout))
 		if err != nil {
 			return nil, fmt.Errorf("telemetry: stdout trace exporter: %w", err)
 		}
