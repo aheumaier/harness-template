@@ -22,6 +22,10 @@ const (
 	fixturesDir = "scripts/harness/fixtures"
 	// agentEvalsDir holds the agents' eval cases, one folder per agent and case (agentcases.go, orphans).
 	agentEvalsDir = "scripts/harness/agent-evals"
+	// agentsDir holds the agents' files (assumptions, orphans, agent-cases, agent-evals).
+	agentsDir = ".claude/agents"
+	// ruleIDPattern is a rule id anywhere in a text (agentgrade.go); ruleIDRE is a text that is one.
+	ruleIDPattern = `[a-z][a-z0-9]*(?:-[a-z0-9]+)+`
 )
 
 var (
@@ -30,6 +34,8 @@ var (
 	skippedPath = regexp.MustCompile(`(^|/)(node_modules|fixtures)/`)
 	// specDirRE is a feature's spec; its first group is the feature's number (specs-tested, specs-frozen).
 	specDirRE = regexp.MustCompile(`^specs/([0-9]{3,})-[a-z0-9]+(-[a-z0-9]+)*/spec\.md$`)
+	// ruleIDRE is a rule id: a lowercase token with at least one hyphen (rule-lists, agent-cases).
+	ruleIDRE = regexp.MustCompile(`^` + ruleIDPattern + `$`)
 	// commentRE is a line that does nothing: only `#` lines and blank lines are comments. `//` and `/* */` can
 	// comment out a JSONC, JS or Go line without the commented line itself looking like code. A `#` line that
 	// holds another line break (CR, VT, FF, U+0085, U+2028, U+2029; one CR may end it) is not: YAML, SwiftLint

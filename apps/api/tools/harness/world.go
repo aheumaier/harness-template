@@ -33,6 +33,12 @@ func (w world) getenv(key string) string {
 	return v
 }
 
+// isMakeVar reports whether an environment variable is one make passes down or reads its flags from: a child
+// that runs its own make must not inherit a caller's (stop-gate, agent-evals).
+func isMakeVar(name string) bool {
+	return strings.HasPrefix(name, "MAKE") || name == "MFLAGS" || name == "GNUMAKEFLAGS"
+}
+
 // lookupIn is os.LookupEnv on environ: the last entry of a key wins, as for exec.Cmd.
 func lookupIn(environ []string) func(string) (string, bool) {
 	return func(key string) (string, bool) {

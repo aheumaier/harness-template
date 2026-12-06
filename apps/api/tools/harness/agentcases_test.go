@@ -34,6 +34,7 @@ func TestParseAgentCase(t *testing.T) {
 		{"an unknown key", head + "EXPECT=x\n", agentCase{}, "line 3: unknown key EXPECT"},
 		{"a line that is no KEY=VALUE", head + "FINDING apps/x.go\n", agentCase{}, "line 3: want KEY=VALUE"},
 		{"an empty value", "AGENT=\n", agentCase{}, "line 1: AGENT is empty"},
+		{"an agent that is a path", "AGENT=../../AGENTS\nVERDICT=APPROVE\n", agentCase{}, "line 1: AGENT is an agent's name, as in .claude/agents/<name>.md"},
 		{"an absolute path", head + "FINDING=/etc/passwd\n", agentCase{}, "line 3: /etc/passwd is no repo path"},
 		{"a path that leaves the repo", head + "FINDING=apps/../../x.go principle-1\n", agentCase{}, "is no repo path"},
 		{"a principle that does not exist", head + "FINDING=apps/x.go principle-8\n", agentCase{}, "line 3: principle-8 is no rule id"},
@@ -42,6 +43,7 @@ func TestParseAgentCase(t *testing.T) {
 		{"a scenario named twice", head + "SCENARIO=019/US3-AS2 PASS\nSCENARIO=019/US3-AS2 FAIL\n", agentCase{}, "line 4: a second SCENARIO 019/US3-AS2"},
 		{"a test-commit diff outside the case", head + "TEST_COMMIT_DIFF=../x/change.patch\n", agentCase{}, "line 3: TEST_COMMIT_DIFF names a file in the case folder"},
 		{"the answer file as the test-commit diff", head + "TEST_COMMIT_DIFF=case.conf\n", agentCase{}, "line 3: TEST_COMMIT_DIFF names a file in the case folder other than case.conf"},
+		{"the PR description as the test-commit diff", head + "TEST_COMMIT_DIFF=pr.txt\n", agentCase{}, "line 3: TEST_COMMIT_DIFF names a file in the case folder other than case.conf and pr.txt"},
 		{"the parent folder as the test-commit diff", head + "TEST_COMMIT_DIFF=..\n", agentCase{}, "line 3: TEST_COMMIT_DIFF names a file"},
 		{"a verdict with a blank at its end", "AGENT=code-reviewer\nVERDICT=APPROVE \n", agentCase{}, "line 2: VERDICT begins or ends with white space"},
 		{"CRLF lines", "AGENT=code-reviewer\r\nVERDICT=APPROVE\r\n", agentCase{}, "line 1: AGENT begins or ends with white space"},
@@ -128,7 +130,7 @@ func checkAgentCase(t *testing.T, root, dir string, names []string) bool {
 	if c.agent != path.Dir(dir) {
 		t.Errorf("%s: AGENT=%s in the folder of %s", dir, c.agent, path.Dir(dir))
 	}
-	if _, err := os.Stat(filepath.Join(root, ".claude/agents", c.agent+".md")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, agentsDir, c.agent+".md")); err != nil {
 		t.Errorf("%s: no agent file: %v", dir, err)
 	}
 	for _, name := range names {
