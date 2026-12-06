@@ -3,6 +3,7 @@
 # on a missing pin or a checksum mismatch. A stub curl serves fake bytes: no network.
 # scripts/install-tools.sh browsers: make e2e's on-demand browser install (ADR 0025), against a stub playwright.
 # scripts/install-tools.sh (make tools): the stack picks the tools (ADR 0033), against stub go, curl and npm.
+# go-crap (ADR 0051): a sha256-pinned release tarball, served by a stub curl, extracted or nothing installed.
 bats_require_minimum_version 1.5.0
 load helpers
 
@@ -133,6 +134,7 @@ actionlint ACTIONLINT_VERSION
 gremlins GREMLINS_VERSION
 shellcheck SHELLCHECK_VERSION
 trivy TRIVY_VERSION
+go-crap GO_CRAP_VERSION
 jq JQ_VERSION
 spectral SPECTRAL_VERSION
 bats BATS_VERSION
@@ -165,4 +167,46 @@ TOOLS
   has 'package.json packageManager must be pnpm@'
   run -1 grep -q 'sqlc' "$BATS_TEST_TMPDIR/tools.log"
   [ ! -e "$BATS_TEST_TMPDIR/curl.log" ]
+}
+
+# gocrap_release <tarball>: go-crap unstamped, its sha256 pins set to the tarball's, and the stub curl serving it.
+gocrap_release() {
+  stack_stubs
+  rm "$SANDBOX/.bin/go-crap"
+  sum="$({ sha256sum 2>/dev/null || shasum -a 256; } <"$1" | cut -d' ' -f1)"
+  edit scripts/tool-versions.env "s/^\(GO_CRAP_SHA256_[A-Z0-9_]*\)=.*/\1=$sum/"
+  printf '#!/usr/bin/env bash\necho "${@: -3:1}" >>"$BATS_TEST_TMPDIR/curl.log"; cp "%s" "${@: -1}"\n' "$1" >"$STUB/curl"
+  ver="$(sed -n 's/^GO_CRAP_VERSION=//p' "$V")"
+}
+
+# gocrap_url_ok: the one download was the pinned version's release tarball for some os and arch.
+gocrap_url_ok() {
+  [[ "$(cat "$BATS_TEST_TMPDIR/curl.log")" =~ ^"https://github.com/padiazg/go-crap/releases/download/${ver}/go-crap_${ver#v}_"[a-z]+_[a-z0-9]+".tar.gz"$ ]]
+}
+
+@test "go-crap: a matching tarball installs the binary and stamps it, and removes the download" {
+  mkdir "$BATS_TEST_TMPDIR/rel"
+  printf '#!/bin/sh\necho go-crap\n' >"$BATS_TEST_TMPDIR/rel/go-crap"
+  chmod +x "$BATS_TEST_TMPDIR/rel/go-crap"
+  tar -czf "$BATS_TEST_TMPDIR/full.tgz" -C "$BATS_TEST_TMPDIR/rel" go-crap
+  gocrap_release "$BATS_TEST_TMPDIR/full.tgz"
+  HARNESS_STACK=go run -0 "$I"
+  gocrap_url_ok
+  [ "$("$SANDBOX/.bin/go-crap")" = go-crap ]
+  [ "$(cat "$SANDBOX/.bin/.go-crap.version")" = "$ver" ]
+  [ ! -e "$SANDBOX/.bin/.dl-go_crap" ]
+}
+
+@test "go-crap: a tarball cut short installs nothing and removes the partial binary and the download" {
+  mkdir "$BATS_TEST_TMPDIR/rel"
+  head -c 300000 /dev/urandom >"$BATS_TEST_TMPDIR/rel/go-crap"
+  tar -czf "$BATS_TEST_TMPDIR/full.tgz" -C "$BATS_TEST_TMPDIR/rel" go-crap
+  # Cut short, tar writes part of go-crap before it fails.
+  head -c 100000 "$BATS_TEST_TMPDIR/full.tgz" >"$BATS_TEST_TMPDIR/cut.tgz"
+  gocrap_release "$BATS_TEST_TMPDIR/cut.tgz"
+  HARNESS_STACK=go run -1 "$I"
+  has 'could not extract go-crap from'
+  gocrap_url_ok
+  [ ! -e "$SANDBOX/.bin/go-crap" ]
+  [ ! -e "$SANDBOX/.bin/.dl-go_crap" ]
 }

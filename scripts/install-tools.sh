@@ -179,6 +179,19 @@ if ! stamp_ok trivy "$TRIVY_VERSION"; then
   stamp trivy "$TRIVY_VERSION"
 fi
 
+# Its download is go_crap (its pins' name), its binary go-crap.
+if ! stamp_ok go-crap "$GO_CRAP_VERSION"; then
+  echo "installing go-crap $GO_CRAP_VERSION" >&2
+  download go_crap "https://github.com/padiazg/go-crap/releases/download/${GO_CRAP_VERSION}/go-crap_${GO_CRAP_VERSION#v}_${os}_${arch}.tar.gz"
+  tar -xzf "$BIN/.dl-go_crap" -C "$BIN" go-crap || {
+    rm -f "$BIN/.dl-go_crap" "$BIN/go-crap"
+    echo "could not extract go-crap from $BIN/.dl-go_crap (see tar's error above); not installed" >&2
+    exit 1
+  }
+  rm -f "$BIN/.dl-go_crap"
+  stamp go-crap "$GO_CRAP_VERSION"
+fi
+
 install_release jq "$JQ_VERSION" "https://github.com/jqlang/jq/releases/download/jq-${JQ_VERSION}/jq-${macos}-${arch}"
 # Standalone builds: no Node needed.
 install_release spectral "$SPECTRAL_VERSION" "https://github.com/stoplightio/spectral/releases/download/${SPECTRAL_VERSION}/spectral-${macos}-${x64}"

@@ -12,6 +12,7 @@
     "gen": "turbo run gen"
   },
   "devDependencies": {
+    "@barney-media/crap-typescript": "2.0.2",
     "@eslint/js": "10.0.1",
     "@types/node": "26.6.5",
     "dependency-cruiser": "18.7.0",
