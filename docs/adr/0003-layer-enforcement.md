@@ -1,6 +1,6 @@
 # ADR 0003: Layer enforcement — go-arch-lint, depguard, custom analyzers
 
-Status: accepted · 2026-10-27
+Status: accepted · 2026-10-27 · amended 2026-12-06 by [ADR 0050](0050-the-dependency-rule-is-the-center-of-the-layer-rules.md) (proposed: the graph follows from "source dependencies point inward to the domain"; `service` no longer imports `store`, the new `repo` layer does; pgx also in `repo`; `domainiso` allows only `service` and `model` across domains)
 
 ## Context
 Layer rules must be deterministic sensors, not prose. Tools differ in what they can express:

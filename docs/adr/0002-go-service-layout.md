@@ -1,6 +1,6 @@
 # ADR 0002: Go service layout
 
-Status: accepted · 2026-10-27
+Status: accepted · 2026-10-27 · amended 2026-12-06 by [ADR 0050](0050-the-dependency-rule-is-the-center-of-the-layer-rules.md) (proposed: a domain is `{model,service,repo,store,api}`; `cmd/` wires repos, not stores, into services)
 
 ## Context
 The service must be legible to agents with minimal framework magic, and support many domains that can be
