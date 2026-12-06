@@ -6,13 +6,13 @@ import (
 	"os"
 	"testing"
 
+	"__MOD__/internal/__NAME__/repo"
 	"__MOD__/internal/__NAME__/service"
-	"__MOD__/internal/__NAME__/store"
 	"__MOD__/internal/platform/db"
 )
 
 // Runs every layer against the worktree's Postgres (make test-integration loads .env.local). The test wires
-// the layers itself, like cmd/api/routes.go; nothing in api/ proper imports store.
+// the layers itself, like cmd/api/routes.go; nothing in api/ proper imports repo.
 func TestGet__PASCAL__Status_Postgres(t *testing.T) {
 	url := os.Getenv("DATABASE_URL")
 	if url == "" {
@@ -24,5 +24,5 @@ func TestGet__PASCAL__Status_Postgres(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 
-	wantStatusOK(t, get(t, service.New(store.New(pool)), "/__KEBAB__/status"))
+	wantStatusOK(t, get(t, service.New(repo.New(pool)), "/__KEBAB__/status"))
 }

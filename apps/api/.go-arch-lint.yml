@@ -1,6 +1,7 @@
 # Harness file (protected). Layer graph for apps/api; see ARCHITECTURE.md and docs/harness/rules.md#go-layers.
 # Vendor (third-party) restrictions live in .golangci.yml (depguard); this file governs project-internal edges only.
-# Cross-domain isolation (no foo -> bar/store|api) is enforced by the domainiso analyzer.
+# The dependency rule (ADR 0050): service declares ports and imports no store; repo implements them over store.
+# Cross-domain isolation (foo may import only bar/service and bar/model) is enforced by the domainiso analyzer.
 version: 3
 workdir: .
 allow:
@@ -19,6 +20,7 @@ components:
   platform: { in: internal/platform/** }
   model:    { in: internal/*/model/** }
   store:    { in: internal/*/store/** }
+  repo:     { in: internal/*/repo/** }
   service:  { in: internal/*/service/** }
   api:      { in: internal/*/api/** }
 
@@ -32,6 +34,8 @@ deps:
   store:
     mayDependOn: [model, store]
   service:
-    mayDependOn: [model, store, service, platform]
+    mayDependOn: [model, service, platform]
+  repo:
+    mayDependOn: [model, store, repo, service, platform]
   api:
     mayDependOn: [model, service, api, platform]

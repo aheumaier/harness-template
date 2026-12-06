@@ -51,18 +51,22 @@ func TestFindPrefixWalksUpAndFailsClosed(t *testing.T) {
 
 func TestSplitFollowsThePrefix(t *testing.T) {
 	for _, tc := range []struct {
-		path, prefix, domain, layer string
-		ok                          bool
+		path, module, prefix, domain, layer string
+		ok                                  bool
 	}{
-		{"m/internal/foo/store", "/internal/", "foo", "store", true},
-		{"m/domains/foo/api/sub", "/domains/", "foo", "api", true},
-		{"m/internal/foo/store", "/domains/", "", "", false},
-		{"m/internal/platform/db", "/internal/", "", "", false},
-		{"m/internal/foo", "/internal/", "", "", false},
+		{"m/internal/foo/store", "", "/internal/", "foo", "store", true},
+		{"m/domains/foo/api/sub", "", "/domains/", "foo", "api", true},
+		{"m/internal/foo/store", "", "/domains/", "", "", false},
+		{"m/internal/platform/db", "", "/internal/", "", "", false},
+		{"m/internal/foo", "", "/internal/", "", "", false},
+		{"m/internal/foo/api/internal/bar/service", "", "/internal/", "foo", "api", true},
+		{"corp.example/internal/shop/internal/foo/store", "corp.example/internal/shop", "/internal/", "foo", "store", true},
+		{"corp.example/internal/shop/sub", "corp.example/internal/shop", "/internal/", "", "", false},
+		{"other.example/internal/foo/store", "corp.example/internal/shop", "/internal/", "", "", false},
 	} {
-		d, l, ok := split(tc.path, tc.prefix)
+		d, l, ok := split(tc.path, tc.module, tc.prefix)
 		if d != tc.domain || l != tc.layer || ok != tc.ok {
-			t.Errorf("split(%q, %q) = %q, %q, %v; want %q, %q, %v", tc.path, tc.prefix, d, l, ok, tc.domain, tc.layer, tc.ok)
+			t.Errorf("split(%q, %q, %q) = %q, %q, %v; want %q, %q, %v", tc.path, tc.module, tc.prefix, d, l, ok, tc.domain, tc.layer, tc.ok)
 		}
 	}
 }

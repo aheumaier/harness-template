@@ -1,9 +1,9 @@
 // Package domainiso enforces domain isolation inside the API module.
 //
-// Rule (docs/harness/rules.md#go-domain-isolation): a package in <layer dir>/<a>/... must not import
-// <layer dir>/<b>/store or <layer dir>/<b>/api for any other domain b. Cross-domain collaboration goes
-// through the other domain's service (or model). go-arch-lint globs cannot express "same domain",
-// hence this analyzer. <layer dir> is LAYER_GLOB's literal part in scripts/harness/layout.env
+// Rule (docs/harness/rules.md#go-domain-isolation): a package in <layer dir>/<a>/... may import only
+// <layer dir>/<b>/service or <layer dir>/<b>/model of any other domain b; every other layer (store, repo,
+// api, and any layer added later) is private to its domain. The list is an allowlist, so a new layer fails
+// closed. go-arch-lint globs cannot express "same domain", hence this analyzer. <layer dir> is LAYER_GLOB's literal part in scripts/harness/layout.env
 // (`internal` for `internal/*/*`), read from the first layout.env above the working directory
 // (golangci-lint runs in API_DIR); without one the analyzer fails instead of checking nothing.
 package domainiso
@@ -22,15 +22,15 @@ import (
 )
 
 const message = "domain %q imports %s of domain %q [go-domain-isolation]. " +
-	"Fix: depend on %s/service (or %s/model) instead; stores and HTTP handlers are private to their domain. " +
+	"Fix: depend on %s/service (or %s/model) instead; only those two layers may be imported across domains. " +
 	"See docs/harness/rules.md#go-domain-isolation"
 
 const layoutFile = "scripts/harness/layout.env"
 
-// Analyzer reports cross-domain imports of store or api packages.
+// Analyzer reports cross-domain imports of any layer other than service and model.
 var Analyzer = &analysis.Analyzer{
 	Name: "domainiso",
-	Doc:  "forbid importing another domain's store or api package",
+	Doc:  "allow importing only another domain's service or model package",
 	Run:  run,
 }
 
@@ -96,9 +96,20 @@ func parsePrefix(b []byte) (string, error) {
 	return "", fmt.Errorf("%s: no LAYER_GLOB [go-domain-isolation]: run make layout-check", layoutFile)
 }
 
-// split returns (domain, layer) for paths like ".../<prefix><domain>/<layer>/...".
-func split(path, prefix string) (domain, layer string, ok bool) {
-	i := strings.LastIndex(path, prefix)
+// split returns (domain, layer) for paths like "<module>/<prefix><domain>/<layer>/...". It drops the module
+// path first, so a module named corp.example/internal/shop is not read as domain shop, and then takes the first
+// <prefix>, so a Go internal/ directory nested under a layer (internal/a/api/internal/b/service) stays in domain
+// a. Paths outside the module are not split. Without a module path (analysistest's GOPATH mode) the whole path is
+// searched.
+func split(path, module, prefix string) (domain, layer string, ok bool) {
+	if module != "" {
+		rest, in := strings.CutPrefix(path, module+"/")
+		if !in {
+			return "", "", false
+		}
+		path = "/" + rest
+	}
+	i := strings.Index(path, prefix)
 	if i < 0 {
 		return "", "", false
 	}
@@ -114,15 +125,19 @@ func run(pass *analysis.Pass) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	from, _, ok := split(pass.Pkg.Path(), prefix)
+	var module string
+	if pass.Module != nil {
+		module = pass.Module.Path
+	}
+	from, _, ok := split(pass.Pkg.Path(), module, prefix)
 	if !ok {
 		return nil, nil
 	}
 	for _, f := range pass.Files {
 		for _, imp := range f.Imports {
 			path, _ := strconv.Unquote(imp.Path.Value)
-			to, layer, ok := split(path, prefix)
-			if ok && to != from && (layer == "store" || layer == "api") {
+			to, layer, ok := split(path, module, prefix)
+			if ok && to != from && layer != "service" && layer != "model" {
 				pass.Reportf(imp.Pos(), message, from, layer, to, to, to)
 			}
 		}
