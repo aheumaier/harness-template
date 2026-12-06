@@ -94,24 +94,10 @@ func (t *Telemetry) setup(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return fmt.Errorf("telemetry: resource: %w", err)
 	}
-
-	// Without a span processor spans are still created (so IDs reach the logs) but never exported.
-	traceOpts := []sdktrace.TracerProviderOption{sdktrace.WithResource(res)}
-	switch cfg.Traces {
-	case ExporterStdout:
-		exp, err := stdouttrace.New(stdouttrace.WithPrettyPrint())
-		if err != nil {
-			return fmt.Errorf("telemetry: stdout trace exporter: %w", err)
-		}
-		traceOpts = append(traceOpts, sdktrace.WithBatcher(exp))
-	case ExporterOTLP:
-		exp, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(signalURL(cfg.Endpoint, "traces")))
-		if err != nil {
-			return fmt.Errorf("telemetry: otlp trace exporter: %w", err)
-		}
-		traceOpts = append(traceOpts, sdktrace.WithBatcher(exp))
+	tp, err := tracerProvider(ctx, cfg, res)
+	if err != nil {
+		return err
 	}
-	tp := sdktrace.NewTracerProvider(traceOpts...)
 	t.shutdown = append(t.shutdown, tp.Shutdown)
 
 	// Without a meter provider the global one stays a no-op: otelhttp records nothing.
@@ -142,6 +128,27 @@ func (t *Telemetry) setup(ctx context.Context, cfg Config) error {
 		otel.SetMeterProvider(mp)
 	}
 	return nil
+}
+
+// tracerProvider exports spans to cfg.Traces. Without a span processor spans are still created (so IDs reach
+// the logs) but never exported.
+func tracerProvider(ctx context.Context, cfg Config, res *resource.Resource) (*sdktrace.TracerProvider, error) {
+	opts := []sdktrace.TracerProviderOption{sdktrace.WithResource(res)}
+	switch cfg.Traces {
+	case ExporterStdout:
+		exp, err := stdouttrace.New(stdouttrace.WithPrettyPrint())
+		if err != nil {
+			return nil, fmt.Errorf("telemetry: stdout trace exporter: %w", err)
+		}
+		opts = append(opts, sdktrace.WithBatcher(exp))
+	case ExporterOTLP:
+		exp, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(signalURL(cfg.Endpoint, "traces")))
+		if err != nil {
+			return nil, fmt.Errorf("telemetry: otlp trace exporter: %w", err)
+		}
+		opts = append(opts, sdktrace.WithBatcher(exp))
+	}
+	return sdktrace.NewTracerProvider(opts...), nil
 }
 
 // signalURL is the OTLP/HTTP URL of one signal under the base endpoint, e.g. http://host:4318/v1/traces.

@@ -71,9 +71,14 @@ func run(ctx context.Context, getenv func(string) string) error {
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
 
+	return listenAndServe(ctx, srv, log)
+}
+
+// listenAndServe serves until srv fails or ctx is done, then shuts srv down within 10 s.
+func listenAndServe(ctx context.Context, srv *http.Server, log *slog.Logger) error {
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
-	log.Info("listening", "addr", cfg.HTTPAddr)
+	log.Info("listening", "addr", srv.Addr)
 
 	select {
 	case err := <-errCh:

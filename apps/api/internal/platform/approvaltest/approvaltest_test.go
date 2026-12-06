@@ -3,6 +3,8 @@ package approvaltest
 import (
 	"fmt"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -125,4 +127,21 @@ func TestVerify(t *testing.T) {
 			t.Fatalf("bad input %d: want %q in %q", i, want, errs)
 		}
 	}
+}
+
+// An approved file that cannot be read or written fails the test with the file's name.
+func TestVerify_FileErrors(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll(filepath.Join(Dir, "getThing.200.json"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	r := &recorder{TB: t}
+
+	t.Setenv(Env, "")
+	r.verify("getThing", response(200, "application/json", `{}`))
+	wantOne(t, "unreadable", r.take(), "approvaltest.Verify testdata/approved/getThing.200.json:")
+
+	t.Setenv(Env, "1")
+	r.verify("getThing", response(200, "application/json", `{}`))
+	wantOne(t, "unwritable", r.take(), "approvaltest.Verify testdata/approved/getThing.200.json:")
 }

@@ -30,17 +30,24 @@ type pingFunc func(context.Context) error
 
 func (f pingFunc) Ping(ctx context.Context) error { return f(ctx) }
 
-// serve sends one request through the full middleware chain around /healthz and returns the response, the
-// single access log line, the single recorded server span and the HTTP server duration histogram.
-func serve(t *testing.T, ping pingFunc, header http.Header) (*httptest.ResponseRecorder, map[string]any, sdktrace.ReadOnlySpan, metricdata.Histogram[float64]) {
+// keepGlobals restores the OTel and slog globals that telemetry.Setup and run replace when t ends.
+func keepGlobals(t *testing.T) {
 	t.Helper()
-	prevTP, prevMP, prevProp, prevEH := otel.GetTracerProvider(), otel.GetMeterProvider(), otel.GetTextMapPropagator(), otel.GetErrorHandler()
+	prevTP, prevMP, prevProp, prevEH, prevLog := otel.GetTracerProvider(), otel.GetMeterProvider(), otel.GetTextMapPropagator(), otel.GetErrorHandler(), slog.Default()
 	t.Cleanup(func() {
 		otel.SetTracerProvider(prevTP)
 		otel.SetMeterProvider(prevMP)
 		otel.SetTextMapPropagator(prevProp)
 		otel.SetErrorHandler(prevEH)
+		slog.SetDefault(prevLog)
 	})
+}
+
+// serve sends one request through the full middleware chain around /healthz and returns the response, the
+// single access log line, the single recorded server span and the HTTP server duration histogram.
+func serve(t *testing.T, ping pingFunc, header http.Header) (*httptest.ResponseRecorder, map[string]any, sdktrace.ReadOnlySpan, metricdata.Histogram[float64]) {
+	t.Helper()
+	keepGlobals(t)
 	tel, err := telemetry.Setup(t.Context(), telemetry.Config{}, slog.New(slog.DiscardHandler)) // installs the propagator main uses
 	if err != nil {
 		t.Fatal(err)
