@@ -1,7 +1,7 @@
 // Package service is a selftest fixture: one function over the complexity limit.
 package service
 
-// FixtureTooComplex nests four ifs (1+2+3+4) and adds four flat ones: cognitive complexity 14.
+// FixtureTooComplex nests four ifs (1+2+3+4) and adds three flat ones: cognitive complexity 13.
 func FixtureTooComplex(a int) int {
 	r := 0
 	if a > 0 {
@@ -20,9 +20,6 @@ func FixtureTooComplex(a int) int {
 		r++
 	}
 	if a > 6 {
-		r++
-	}
-	if a > 7 {
 		r++
 	}
 	return r
