@@ -340,7 +340,7 @@ jobs:
             printf '### docs/generated is stale (run make gen-schema-doc)\n\n%sdiff\n%s\n%s\n\n' "$fence" "$out" "$fence" >>"$report"
           fi
           # Coverage, a trend, never a gate (ADR 0020): the full table goes to the job summary every week; the
-          # issue gets only the packages whose coverage fell since the baseline. coverage.sh parses the
+          # issue gets only the packages whose coverage fell since the baseline. harness coverage parses the
           # baseline rather than trusting it.
           if ! out="$(make coverage COVERAGE_PREVIOUS="$COVERAGE_BASELINE" 2>&1)"; then
             printf '### make coverage failed\n\n%s\n%s\n%s\n\n' "$fence" "$out" "$fence" >>"$report"

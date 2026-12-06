@@ -34,7 +34,6 @@ scripts/harness/check-specs.sh unported
 scripts/harness/ci-agent.sh unported
 scripts/harness/ci-timings.sh unported
 scripts/harness/contract-check.sh unported
-scripts/harness/coverage.sh unported
 scripts/harness/determinism.sh unported
 scripts/harness/file-sensors.sh unported
 scripts/harness/gen-check.sh unported

@@ -221,11 +221,11 @@ COVERAGE_TSV := $(COVERAGE_DIR)/coverage.tsv
 COVER_UNIT        := $(COVERAGE_DIR)/unit.out
 COVER_INTEGRATION := $(COVERAGE_DIR)/integration.out
 COVERAGE_PREVIOUS ?=
-coverage: ## Unit-test coverage per Go package and JS workspace, as Markdown (.cache/coverage/coverage.tsv)
-	@scripts/harness/coverage.sh collect $(COVERAGE_DIR)
-	@scripts/harness/coverage.sh report $(COVERAGE_TSV) "$(COVERAGE_PREVIOUS)"
-coverage-fell: ## After make coverage: only the packages that fell since COVERAGE_PREVIOUS=<coverage.tsv>
-	@scripts/harness/coverage.sh report --fell $(COVERAGE_TSV) "$(COVERAGE_PREVIOUS)"
+coverage: $(HARNESS) ## Unit-test coverage per Go package and JS workspace, as Markdown (.cache/coverage/coverage.tsv)
+	@$(HARNESS) coverage collect $(COVERAGE_DIR)
+	@$(HARNESS) coverage report $(COVERAGE_TSV) "$(COVERAGE_PREVIOUS)"
+coverage-fell: $(HARNESS) ## After make coverage: only the packages that fell since COVERAGE_PREVIOUS=<coverage.tsv>
+	@$(HARNESS) coverage report --fell $(COVERAGE_TSV) "$(COVERAGE_PREVIOUS)"
 # A trend, never a gate (ADR 0023): not in check (slow; the window reads the clock) or check-all;
 # drift.yml runs it weekly. MUTATION_SINCE takes any date `git rev-list --before` does.
 MUTATION_DIR := .cache/mutation
