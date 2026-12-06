@@ -129,7 +129,7 @@ db-reset: ## Drop this worktree's database volume (and the obs stack), recreate,
 check: $(HARNESS) ## Fast sensors (warm: <=10s without shell/harness changes, <=60s any: NFR-H3/H4): format, lint, arch, unit tests, secrets, gen-check
 	@$(if $(STACK_OFF),echo "STACK=$(STACK) leaves out: $(sort $(STACK_OFF)) (ADR 0033)" >&2,true)
 	@$(if $(and $(call stack_has,ios),$(HOST_OFF)),echo "this host (not macOS) leaves out: $(HOST_OFF) (ADR 0042)" >&2,true)
-	@$(MAKE) -k -j4 $(call stacked,layout-check no-new-shell lint-go lint-harness arch-go test-go test-analyzers test-harness lint-sh fmt-check-sh test-sh crap-go crap-web lint-ci secrets schema-doc-fresh docs-links references-pinned swift-resolved fixture-claims rule-lists assumptions approved-check specs-tested lint-web arch-web typecheck-web test-web $(IOS_SWIFT_TARGETS))
+	@$(MAKE) -k -j4 $(call stacked,layout-check no-new-shell lint-go lint-harness arch-go test-go test-analyzers test-harness lint-sh fmt-check-sh test-sh crap-go crap-web crap-harness lint-ci secrets schema-doc-fresh docs-links references-pinned swift-resolved fixture-claims rule-lists assumptions approved-check specs-tested lint-web arch-web typecheck-web test-web $(IOS_SWIFT_TARGETS))
 	@$(MAKE) gen-check
 	@$(STAMP) "$(if $(findstring i,$(filter-out --%,$(foreach w,$(MAKEFLAGS),$(if $(findstring =,$w),,$w)))),,$(shell $(STAMP)))"
 
@@ -217,9 +217,11 @@ e2e-deps: ## System libraries of make e2e's Chromium headless shell (Linux, sudo
 # drift.yml compares it with the last scheduled run's. COVERAGE_PREVIOUS=<coverage.tsv> adds the change column.
 COVERAGE_DIR := .cache/coverage
 COVERAGE_TSV := $(COVERAGE_DIR)/coverage.tsv
-# The Go coverage profiles of test-go and test-integration, read by crap-go and crap-integration.
+# The Go coverage profiles of test-go, test-integration and test-harness, read by crap-go, crap-integration and
+# crap-harness.
 COVER_UNIT        := $(COVERAGE_DIR)/unit.out
 COVER_INTEGRATION := $(COVERAGE_DIR)/integration.out
+COVER_HARNESS     := $(COVERAGE_DIR)/harness.out
 COVERAGE_PREVIOUS ?=
 coverage: $(HARNESS) ## Unit-test coverage per Go package and JS workspace, as Markdown (.cache/coverage/coverage.tsv)
 	@$(HARNESS) coverage collect $(COVERAGE_DIR)
@@ -281,7 +283,7 @@ $(HARNESS): $(HARNESS_SRC) scripts/tool-versions.env
 	(cd $(API_DIR)/tools/harness && go build -o "$$tmp" .) && "$$tmp" help >/dev/null && mv "$$tmp" $@
 
 ##@ Go sensors
-.PHONY: fmt lint-go lint-harness arch-go test-go crap crap-go test-analyzers test-harness vuln-go deadcode-go
+.PHONY: fmt lint-go lint-harness arch-go test-go crap crap-go crap-harness test-analyzers test-harness vuln-go deadcode-go
 fmt: $(GCL) ## Auto-format Go, shell and (ios in STACK, on macOS) Swift code
 	@cd $(API_DIR) && $(CURDIR)/$(GCL) fmt ./...
 	@shfmt -w $(SH_FILES)
@@ -315,10 +317,12 @@ test-analyzers:
 
 # Go's test cache tracks only files inside the module, so a changed shell or harness file, or docs/QUALITY.md
 # (qualityrows_test.go), runs the tests uncached: else make check could replay an old pass (exec plan 0005).
-# A test that reads another repo file outside the module adds it here.
+# A test that reads another repo file outside the module adds it here. The coverage profile crap-harness reads
+# lands by rename, as test-go's does (see there).
 test-harness: $(HARNESS)
-	@count='$(GO_TEST_COUNT)'; $(HARNESS) unchanged $(SH_PATHSPEC) docs/QUALITY.md || count=-count=1; \
-	$(RUN) harness-tests go-tests-pass,harness-reads-layout --dir $(API_DIR)/tools/harness -- go test $$count ./...
+	@trap 'rm -f $(COVER_HARNESS).$$$$' EXIT; mkdir -p $(COVERAGE_DIR); \
+	count='$(GO_TEST_COUNT)'; $(HARNESS) unchanged $(SH_PATHSPEC) docs/QUALITY.md || count=-count=1; \
+	$(RUN) harness-tests go-tests-pass,harness-reads-layout --dir $(API_DIR)/tools/harness -- go test $$count -coverprofile=$(CURDIR)/$(COVER_HARNESS).$$$$ ./... && mv -f $(COVER_HARNESS).$$$$ $(COVER_HARNESS)
 
 vuln-go:
 	@$(RUN) govulncheck go-no-known-vulns --dir $(API_DIR) -- govulncheck ./...
@@ -345,9 +349,12 @@ test-web:
 # scoped like it; a Go package without unit tests is left to crap-integration (with no db in STACK, judged here).
 # crap-web runs Vitest with coverage itself (crap-typescript), scoped like lint-web, after test-web so a failing
 # test reports first.
-crap: $(call stacked,crap-go crap-web) ## Functions above CRAP 10 (complexity and coverage) in the changed packages
+crap: $(call stacked,crap-go crap-web) crap-harness ## Functions above CRAP 10 (complexity and coverage) in the changed packages and the harness (baseline: scripts/harness/crap-baseline.txt)
 crap-go: test-go $(HARNESS) $(TOOLS_STAMP)
 	@$(call scoped,go,./...) $(RUN) go-crap code-crap -- $(HARNESS) crap go $(if $(call stack_has,db),,--all) . $(COVER_UNIT) $$scope
+# The harness's own code (ADR 0052), every time (unscoped: go-crap takes about 0.25 s on the profile test-harness just wrote).
+crap-harness: test-harness $(HARNESS) $(TOOLS_STAMP)
+	@$(RUN) harness-crap code-crap -- $(HARNESS) crap go --harness . $(COVER_HARNESS) ./...
 crap-web: test-web $(HARNESS)
 	@$(call scoped,web,$(WEB_WORKSPACES)) $(RUN) crap-typescript code-crap -- $(HARNESS) crap web . $$scope
 

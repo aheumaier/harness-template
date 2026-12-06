@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -18,13 +19,17 @@ import (
 // The CRAP gate (rule code-crap, docs/adr/0051-crap-and-mutation-gates.md): no hand-written function may score
 // above crapMax, CRAP = complexity² × (1 − coverage)³ + complexity. The tools compute the scores; this reads them.
 //
-//	harness crap go [--all | --integration] <root> <profile> <package>...
+//	harness crap go [--all | --integration | --harness] <root> <profile> <package>...
 //	    go-crap on the coverage profile of API_DIR's tests (make test-go: -short, no build tags), for the
 //	    non-test, non-generated files of the packages (go list patterns, relative to API_DIR). A package without
 //	    unit test files is left to --integration and named in a notice line; --all judges it too (a STACK
 //	    without db has no integration tests to leave it to). --integration reads the profile of
 //	    make test-integration (-tags=integration, unit tests included) and judges every package it lists: the
 //	    files of the tagged build, and of a package without unit tests also those of the untagged one.
+//	    --harness judges every package of the harness's own module (API_DIR/tools/harness, make test-harness's
+//	    profile; docs/adr/0052-harness-code-under-crap-and-mutation-gates.md) against crapBaselineFile: a function
+//	    listed there by the hash of its source may keep its score, never raise it. Editing it changes the hash, so
+//	    it must then score crapMax or less like any other; a row no function matches fails, so the list only shrinks.
 //	harness crap web <root> <workspace>...
 //	    crap-typescript in each workspace (it runs the workspace's Vitest with coverage itself), src/gen/ excluded
 //	    where GENERATED_GLOBS names it, and nothing else. A workspace without test files fails unless its Vitest
@@ -33,13 +38,16 @@ import (
 //	    crap-typescript did not score at its line: the tool takes the one for a project of its own, skips the
 //	    link, and skips a function by its file's name or inside an expression, whatever its flags say.
 //
-// Exit 1 on a function above crapMax, 2 when a tool fails or its output does not parse, 64 on bad usage.
+// Exit 1 on a function above crapMax (or a stale baseline row), 2 when a tool fails or its output does not parse, 64 on bad usage.
 
-const crapMax = 10
+const (
+	crapMax          = 10
+	crapBaselineFile = "scripts/harness/crap-baseline.txt"
+)
 
 func init() {
 	commands.register(sensor("crap",
-		"harness crap go [--all | --integration] <root> <profile> <package>... | harness crap web <root> <workspace>...",
+		"harness crap go [--all | --integration | --harness] <root> <profile> <package>... | harness crap web <root> <workspace>...",
 		"functions scoring above CRAP 10 (go-crap, crap-typescript): make crap, in make check", crapCheck))
 }
 
@@ -50,12 +58,13 @@ const (
 	crapUnitTested  crapMode = iota // packages with unit test files, no build tags
 	crapAll                         // every package, no build tags
 	crapIntegration                 // every package, -tags=integration
+	crapHarness                     // every package of the harness module, against crapBaselineFile
 )
 
 func crapCheck(w world, args []string) (bool, error) {
 	mode := crapUnitTested
 	if len(args) > 1 && args[0] == "go" && strings.HasPrefix(args[1], "-") {
-		m, ok := map[string]crapMode{"--all": crapAll, "--integration": crapIntegration}[args[1]]
+		m, ok := map[string]crapMode{"--all": crapAll, "--integration": crapIntegration, "--harness": crapHarness}[args[1]]
 		if !ok {
 			return false, errUsage
 		}
@@ -75,25 +84,74 @@ func crapGo(w world, root, profile string, pkgs []string, mode crapMode) (bool, 
 	if err != nil {
 		return false, err
 	}
-	if profile, err = w.abs(profile); err != nil {
-		return false, err
-	}
 	l, err := loadLayout(w, root)
 	if err != nil {
 		return false, err
 	}
-	module := filepath.Join(root, l.get("API_DIR"))
-	files, err := crapGoFiles(w, module, pkgs, mode)
+	dir, baseline, err := crapModule(root, l, mode)
 	if err != nil {
 		return false, err
 	}
+	scores, err := crapGoScores(w, root, dir, profile, pkgs, mode)
+	if err != nil {
+		return false, err
+	}
+	bad := false
+	for _, s := range scores {
+		failed, err := baseline.judge(w, root, s)
+		if err != nil {
+			return false, err
+		}
+		bad = bad || failed
+	}
+	return baseline.stale(w) || bad, nil
+}
+
+// crapModule is the module mode judges, relative to root, and the baseline it is judged against (none but for
+// the harness's own module).
+func crapModule(root string, l layout, mode crapMode) (string, crapBaseline, error) {
+	if mode != crapHarness {
+		return l.get("API_DIR"), nil, nil
+	}
+	b, err := readCrapBaseline(root)
+	return l.apiPath("tools/harness"), b, err
+}
+
+// crapGoScores runs go-crap on profile in the module at dir and returns the functions above crapMax in the files
+// crapGoFiles lists, named by their repo path.
+func crapGoScores(w world, root, dir, profile string, pkgs []string, mode crapMode) ([]crapScore, error) {
+	module := filepath.Join(root, dir)
+	profile, err := w.abs(profile)
+	if err != nil {
+		return nil, err
+	}
+	files, err := crapGoFiles(w, module, pkgs, mode)
+	if err != nil {
+		return nil, err
+	}
 	if _, err := os.Stat(profile); err != nil {
-		return false, fmt.Errorf("no coverage profile %s: run make test-go (or make test-integration)", profile)
+		return nil, fmt.Errorf("no coverage profile %s: run make test-go, test-harness or test-integration", profile)
 	}
 	out, err := crapRun(crapIn(w.command("go-crap", "scan", "--coverage-profile", profile, "--no-progress", "--format", "json"), module))
 	if err != nil {
-		return false, err
+		return nil, err
 	}
+	entries, err := parseGoCrap(out, module)
+	if err != nil {
+		return nil, err
+	}
+	var scores []crapScore
+	for _, s := range entries {
+		if files[s.file] && s.crap > crapMax {
+			s.file = path.Join(dir, s.file)
+			scores = append(scores, s)
+		}
+	}
+	return scores, nil
+}
+
+// parseGoCrap reads go-crap's JSON report on module: every entry, its file relative to module.
+func parseGoCrap(out []byte, module string) ([]crapScore, error) {
 	var report struct {
 		Entries *[]struct {
 			File       string   `json:"file"`
@@ -105,29 +163,19 @@ func crapGo(w world, root, profile string, pkgs []string, mode crapMode) (bool, 
 		} `json:"entries"`
 	}
 	if err := json.Unmarshal(out, &report); err != nil || report.Entries == nil {
-		return false, fmt.Errorf("unparseable go-crap report (no entries array): %s", crapExcerpt(out))
+		return nil, fmt.Errorf("unparseable go-crap report (no entries array): %s", crapExcerpt(out))
 	}
-	bad := false
+	var scores []crapScore
 	for _, e := range *report.Entries {
 		if e.Line == nil || e.Crap == nil || e.Cyclomatic == nil || e.Coverage == nil {
-			return false, fmt.Errorf("unexpected go-crap entry %s", jsonOf(e))
+			return nil, fmt.Errorf("unexpected go-crap entry %s", jsonOf(e))
 		}
 		if !filepath.IsLocal(e.File) {
-			return false, fmt.Errorf("go-crap named %s, not a path inside %s", e.File, module)
+			return nil, fmt.Errorf("go-crap named %s, not a path inside %s", e.File, module)
 		}
-		if !files[e.File] || *e.Crap <= crapMax {
-			continue
-		}
-		if gen, err := generatedGo(root, l.apiPath(e.File)); err != nil || gen {
-			if err != nil {
-				return false, err
-			}
-			continue
-		}
-		bad = true
-		crapScore{l.apiPath(e.File), *e.Line, e.Function, *e.Crap, *e.Cyclomatic, *e.Coverage}.print(w)
+		scores = append(scores, crapScore{e.File, *e.Line, e.Function, *e.Crap, *e.Cyclomatic, *e.Coverage})
 	}
-	return bad, nil
+	return scores, nil
 }
 
 // crapGoFiles lists the Go files, cgo ones included, relative to module, that go list builds for the packages the
@@ -375,9 +423,12 @@ type crapScore struct {
 	cov  float64
 }
 
-func (s crapScore) print(w world) {
-	printFinding(w.stdout, s.file, s.line, "code-crap", "%s has CRAP %.2f (complexity %d, coverage %.0f%%, at most %d): "+
-		"split the function, or test the untested branches", s.fn, s.crap, s.cc, s.cov, crapMax)
+func (s crapScore) print(w world) { s.printAt(w, crapMax) }
+
+// printAt prints s as a finding; allowed is the score it may have (crapMax, or its baselined one).
+func (s crapScore) printAt(w world, allowed float64) {
+	printFinding(w.stdout, s.file, s.line, "code-crap", "%s has CRAP %.2f (complexity %d, coverage %.0f%%, at most %v): "+
+		"split the function, or test the untested branches", s.fn, s.crap, s.cc, s.cov, allowed)
 }
 
 // crapIn sets cmd to run in dir with PWD=dir: go and go-crap name files from PWD when it reaches dir by a link.
