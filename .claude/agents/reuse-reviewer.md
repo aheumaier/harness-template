@@ -57,7 +57,7 @@ For each new function, method, type, constant set, script, make target, React co
 Not a finding:
 - a similar shape with a different purpose;
 - the Go and TS sides of one contract, both generated from `api/openapi.yaml`;
-- an existing implementation the new code must not depend on (another domain's `store` or `api`, a domain
+- an existing implementation the new code must not depend on (another domain's `repo`, `store` or `api`, a domain
   type in `platform`). Report it only if the shared concept belongs somewhere both may use, and name that
   place in the fix.
 

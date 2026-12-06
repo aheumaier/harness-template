@@ -24,7 +24,7 @@ Check, in this order:
    at the boundary; migrations append-only and expand/contract; suppressions carry `reason: … (rule: <id>)`;
    no harness files changed (if they are, flag it: it needs a human and a rationale in the PR).
 3. Rules in rules.md that sensors cannot fully see in this diff: errors mapped to declared problem
-   responses, `ctx` threaded through, services free of HTTP and SQL concerns.
+   responses, `ctx` threaded through, services free of HTTP and SQL concerns (SQL and pgx types only in `store` and `repo`).
 4. Tests: new behaviour in `service`/`model`/`packages/domain` has a unit test next to it; DB access has an
    integration test (`integration` build tag).
 5. Docs: domain `AGENTS.md` and its `docs/QUALITY.md` row updated; an ADR linked if a decision was made.

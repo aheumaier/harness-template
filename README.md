@@ -132,7 +132,7 @@ Claude Code hooks fail closed (the Stop hook once per turn, [ADR 0048](docs/adr/
    Then replace the stubs in this order, running `make check` after each:
    1. the contract;
    2. the migration ([add-migration](.claude/skills/add-migration/SKILL.md));
-   3. the queries;
+   3. the queries, and the `repo` methods that call them;
    4. the service and API ([add-endpoint](.claude/skills/add-endpoint/SKILL.md)).
 
    Never create `apps/api/internal/<domain>/` by hand.
@@ -332,8 +332,8 @@ template changed since. Adopt by hand, in one reviewed harness PR:
      | [CODEOWNERS](.github/CODEOWNERS) | `/api/openapi.yaml`, `/apps/api/db/migrations/`, `/apps/api/tools/*` | contract and migration reviews never trigger (not checked by `make layout-check`, tracker TD-130) |
      | [fast-check.sh](.claude/hooks/fast-check.sh) | its per-file branches keyed on `apps/api`, `api/openapi.yaml`, `packages/` | edits to your code get no per-file check (tracker TD-66) |
      | [.custom-gcl.yml](apps/api/.custom-gcl.yml) | `destination: ../../.bin`, `path: ./tools/analyzers` | move it, `.golangci.yml` and `.go-arch-lint.yml` next to your `go.mod` (`API_DIR`) and fix both paths, or the custom golangci-lint build lands outside `.bin/` |
-     | [.golangci.yml](apps/api/.golangci.yml) | depguard paths `**/internal/*/store/**`, `**/internal/*/api/**`; forbidigo exclusion `internal/platform/` | go-db-only-in-store and go-http-only-in-api judge the wrong files |
-     | [.go-arch-lint.yml](apps/api/.go-arch-lint.yml) | its components, `internal/*/model/**` to `internal/*/api/**` | `ignoreNotFoundComponents: true`, so go-layers passes with zero matches |
+     | [.golangci.yml](apps/api/.golangci.yml) | depguard paths `**/internal/*/store/**`, `**/internal/*/repo/**`, `**/internal/*/model/**`, `**/internal/*/service/**`, `**/internal/*/api/**`; forbidigo exclusion `internal/platform/` | go-db-only-in-store and go-http-only-in-api judge the wrong files |
+     | [.go-arch-lint.yml](apps/api/.go-arch-lint.yml) | its components, `internal/*/model/**`, `internal/*/service/**`, `internal/*/repo/**`, `internal/*/store/**` and `internal/*/api/**` | `ignoreNotFoundComponents: true`, so go-layers passes with zero matches |
      | [atlas.hcl](apps/api/atlas.hcl) | `dir = "file://db/migrations"`, relative to `API_DIR` | `atlas migrate` reads an empty or wrong directory; set it to `MIGRATIONS_DIR` as seen from `API_DIR` |
      | [sqlc.yaml](apps/api/sqlc.yaml) | one entry per domain, schema from `db/migrations`, output `internal/<domain>/store` | `make gen-sqlc` generates nothing or into the template layout |
      | `orval.config.ts` in `API_CLIENT_DIR` | `input: { target: '../../api/openapi.yaml' }`, relative to `API_CLIENT_DIR` | the client generates from a missing contract |
@@ -495,6 +495,11 @@ template's, as in `tools/harness/go.mod (upstream apps/api/tools/harness/go.mod)
 
 To catch up, port the listed files (or decline them) in a harness PR, then write the upstream commit the
 report names to `.harness-version`.
+
+Some template changes need work in your own code too. On 2026-12-06 database access moved out of `service`
+into a new `repo` package per domain ([ADR 0050](docs/adr/0050-the-dependency-rule-is-the-center-of-the-layer-rules.md)):
+domains made before then fail `make arch-go` until you migrate them or decline the new layer rule for now
+([the two ways](docs/applying-the-harness.md#4-the-layer-rule)).
 
 ## Where next
 

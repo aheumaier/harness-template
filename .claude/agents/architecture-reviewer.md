@@ -11,7 +11,7 @@ then the changed files the caller names and their neighbours.
 
 go-arch-lint, depguard, the domainiso/noctxroot analyzers, dependency-cruiser and ESLint already enforce
 import edges; do not repeat what they check. Look for what they cannot see:
-- business rules in `api` handlers or `store` queries instead of `service`/`model`;
+- business rules in `api` handlers, `repo` methods or `store` queries instead of `service`/`model`;
 - `platform` growing domain knowledge, or a domain re-implementing platform plumbing;
 - domains coupled through shared mutable state, shared tables, or one domain's model types leaking into
   another's API contract;

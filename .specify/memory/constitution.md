@@ -17,8 +17,9 @@ Every API change starts in `api/openapi.yaml`, then `make gen`, then the generat
 its `contracts/` lists them in prose and never holds an OpenAPI document (rules.md#specs-structure).
 
 ### III. Layers and domains
-Backend code lives in `apps/api/internal/<domain>/{model,store,service,api}`, created with
-`make new-domain`; frontend logic in `packages/domain` stays pure ([ARCHITECTURE.md](../../ARCHITECTURE.md#layers)).
+Backend code lives in `apps/api/internal/<domain>/{model,service,repo,store,api}`, created with
+`make new-domain`; source dependencies point inward to the domain, so `service` never imports `store` or `repo`
+([ADR 0050](../../docs/adr/0050-the-dependency-rule-is-the-center-of-the-layer-rules.md)); frontend logic in `packages/domain` stays pure ([ARCHITECTURE.md](../../ARCHITECTURE.md#layers)).
 A plan maps each requirement to a domain and layer.
 
 ### IV. Schema changes are new migrations
@@ -34,4 +35,4 @@ harness PR, and only to point at the harness: a new rule goes
 into rules.md with a sensor and fixture first. Specs live in `specs/NNN-slug/` (product features only;
 harness and infra work goes in `docs/exec-plans/`, [ADR 0011](../../docs/adr/0011-conventional-commits-and-spec-kit.md)).
 
-**Version**: 1.0.0 | **Ratified**: 2026-10-27 | **Last Amended**: 2026-10-27
+**Version**: 1.1.0 | **Ratified**: 2026-10-27 | **Last Amended**: 2026-12-06

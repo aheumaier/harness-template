@@ -19,7 +19,9 @@ flowchart LR
   mig -->|atlas + gen-schema-doc| doc[docs/generated/db-schema.md]
   client --> web[apps/web]
   web -->|HTTP, problem+json errors| server
-  server --> svc[service] --> store --> pg[(Postgres)]
+  server --> svc[service]
+  repo -.->|implements service.Storage| svc
+  repo --> store --> pg[(Postgres)]
 ```
 
 ## Codemap
@@ -50,23 +52,34 @@ flowchart LR
 
 ## Layers
 
-Inside `apps/api/internal/<domain>/`, dependencies point one way:
+One principle: **source dependencies point inward to the domain** ([ADR 0050](docs/adr/0050-the-dependency-rule-is-the-center-of-the-layer-rules.md)).
+`model` is the domain; `service` holds the use cases and declares the ports they need; the adapters outside
+(`api` driving, `repo` driven) depend on them, never the other way. Inside `apps/api/internal/<domain>/`:
 
 ```mermaid
 flowchart RL
-  api --> service --> store --> model
+  api --> service --> model
+  repo --> service
+  repo --> store --> model
   api --> model
-  service --> model
-  api & service -.-> platform
+  repo --> model
+  api & service & repo -.-> platform
 ```
 
 - `model`: domain types and pure functions. Imports only other `model` code.
-- `store`: sqlc-generated persistence. The only place (besides `platform/db`) that imports `pgx`.
-- `service`: use cases and business rules. No `net/http`, no SQL. The public face of a domain to other domains.
-  Declares the narrow interface over `*store.Queries` it uses, asserted at compile time; tests pass a fake.
+- `service`: use cases and business rules. No `net/http`, no SQL: it never imports `store`, `repo` or
+  `platform/db`. The public face of a domain to other domains. Declares its ports (`Storage`) in model or plain
+  types; tests pass a fake.
+- `repo`: hand-written persistence adapter. Implements `service.Storage` on `store`, maps sqlc rows to `model`
+  types and asserts `var _ service.Storage = (*Repo)(nil)`. `repo.New(pool)` holds the pool, so a method can run
+  several queries in one transaction.
+- `store`: sqlc-generated queries. Only `repo` and `store` see SQL types; besides them only `platform/db`
+  imports `pgx`.
 - `api`: generated strict server (`api.gen.go`) + `api.go` mapping requests to service calls and errors to
   problem responses. The only domain layer that imports `net/http`.
-- Cross-domain: `internal/a/**` may import `internal/b/service` or `internal/b/model`, never `b/store` or `b/api`.
+- `cmd` wires them: `service.New(repo.New(pool))` in `cmd/api/routes.go`.
+- Cross-domain: `internal/a/**` may import `internal/b/service` or `internal/b/model` only, never `b/repo`,
+  `b/store` or `b/api`.
 
 Enforced by go-arch-lint (`apps/api/.go-arch-lint.yml`), depguard (`apps/api/.golangci.yml`) and the
 `domainiso` analyzer. The frontend equivalent (dependency-cruiser, ESLint): `packages/domain` is pure,
@@ -77,7 +90,8 @@ only `packages/api-client` performs HTTP, and `apps/*` never import each other.
 `net/http` server (`cmd/api/main.go`) → request ID (`platform/requestid`) → `otelhttp` server span → access
 log (`platform/accesslog`) → auth middleware (`platform/auth`) → `accesslog.Route` (records the matched pattern) → `ServeMux` (`routes.go`) → generated strict
 handler (decodes and validates against the spec; invalid input becomes a 400 problem via
-`problem.RequestError`) → `api.go` method → `service` → `store` → Postgres. Every function below `cmd`
+`problem.RequestError`) → `api.go` method → `service` → `repo` (through the `Storage` port) → `store` →
+Postgres. Every function below `cmd`
 receives the request's `context.Context`.
 
 ## Cross-cutting concerns
@@ -120,6 +134,7 @@ receives the request's `context.Context`.
 ## Invariants worth knowing
 
 - Nothing below `cmd/` calls `context.Background()`.
-- `platform` never imports a domain; a domain never imports another domain's `store` or `api`.
+- Source dependencies point inward: `service` never imports `store`, `repo` or `platform/db`.
+- `platform` never imports a domain; a domain imports another domain's `service` or `model` only.
 - Every error response is `application/problem+json`; every operation has an `operationId` and exactly one tag.
 - Breaking contract changes and destructive migrations fail CI unless a human approves them.
