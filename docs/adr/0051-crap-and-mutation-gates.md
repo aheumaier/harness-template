@@ -2,7 +2,8 @@
 
 Status: proposed · 2026-12-06 · supersedes the "no threshold anywhere" part of
 [ADR 0020](0020-test-coverage-is-a-trend.md) and the "never a gate" part of
-[ADR 0023](0023-mutation-testing-is-a-drift-report.md)
+[ADR 0023](0023-mutation-testing-is-a-drift-report.md) · amended 2026-12-06 by
+[ADR 0052](0052-harness-code-under-crap-and-mutation-gates.md) (proposed), which brings `tools/harness` under CRAP
 
 Part 2 of [exec plan 0007](../exec-plans/active/0007-hexagonal-layers.md), ruled by the user on 2026-12-06. On
 acceptance the notes on ADRs 0020 and 0023 lose their "proposed"; if this ADR is withdrawn, the notes are removed.
@@ -47,7 +48,8 @@ acceptance the notes on ADRs 0020 and 0023 lose their "proposed"; if this ADR is
     `go tool cover -func`: `setup` reads 71.4% in go-crap and 79% in `go tool cover`. The gate uses go-crap's.
   - It ignores package patterns when it is given a profile and scans every package below its directory, nested
     modules included. The scope therefore comes from `go list` of the module `API_DIR`: the nested modules
-    `tools/harness` and `tools/analyzers` are out of scope. They are protected, reviewed by a human with every
+    `tools/harness` and `tools/analyzers` are out of scope (2026-12-06: [ADR 0052](0052-harness-code-under-crap-and-mutation-gates.md),
+    proposed, brings `tools/harness` in). They are protected, reviewed by a human with every
     change (golden principle 5), and have their own size limits.
   - Coverage costs nothing measurable: a warm `make check` after a Go edit took 5.7–6.4 s, within NFR-H3's 10 s.
 - **Code only integration tests run** (the ruling the plan left open): a package without unit test files
@@ -179,4 +181,5 @@ acceptance the notes on ADRs 0020 and 0023 lose their "proposed"; if this ADR is
   each function's CRAP stays within 10.
 - `make check` runs the JS unit tests twice (TD-188), and `make check-all` adds the mutation run.
 - An equivalent mutant needs a comment with a reason; a reviewer can reject one that only hides a weak test.
-- Code below `tools/` is judged by neither gate.
+- Code below `tools/` is judged by neither gate. 2026-12-06: amended by [ADR 0052](0052-harness-code-under-crap-and-mutation-gates.md)
+  (proposed): `tools/harness` is under the CRAP gate, with a baseline.

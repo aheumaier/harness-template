@@ -126,8 +126,8 @@ func ownReport(t *testing.T, env []string, report string) []string {
 }
 
 // goCrapEntry is one go-crap json entry.
-func goCrapEntry(file, fn string, crap float64, cc int, cov float64) string {
-	return fmt.Sprintf(`{"file":%q,"function":%q,"line":7,"crap":%g,"cyclomatic":%d,"coverage":%g}`, file, fn, crap, cc, cov)
+func goCrapEntry(file, fn string, line int, crap float64, cc int, cov float64) string {
+	return fmt.Sprintf(`{"file":%q,"function":%q,"line":%d,"crap":%g,"cyclomatic":%d,"coverage":%g}`, file, fn, line, crap, cc, cov)
 }
 
 func runCrap(t *testing.T, root string, env []string, code int, want []string, args ...string) string {
@@ -143,20 +143,22 @@ func TestCrapGo(t *testing.T) {
 	t.Parallel()
 	root, report, env := crapFake(t)
 	writeLines(t, report, "", `{"entries":[`+strings.Join([]string{
-		goCrapEntry("internal/a/a.go", "Bad", 12, 11, 100),
-		goCrapEntry("internal/a/a.go", "Fine", 10, 10, 100),
-		goCrapEntry("internal/a/api.gen.go", "Generated", 90, 9, 0),
-		goCrapEntry("internal/a/tagged.go", "Tagged", 20, 4, 0),
-		goCrapEntry("internal/a/dev.go", "Dev", 20, 4, 0),
-		goCrapEntry("internal/db/db.go", "NewPool", 20, 4, 0),
-		goCrapEntry("internal/db/unit.go", "Hidden", 20, 4, 0),
-		goCrapEntry("tools/x/x.go", "Tool", 90, 9, 0),
+		goCrapEntry("internal/a/a.go", "Bad", 7, 12, 11, 100),
+		goCrapEntry("internal/a/a.go", "Fine", 7, 10, 10, 100),
+		goCrapEntry("internal/a/a.go", "Near", 7, 10.004, 10, 97),
+		goCrapEntry("internal/a/api.gen.go", "Generated", 7, 90, 9, 0),
+		goCrapEntry("internal/a/tagged.go", "Tagged", 7, 20, 4, 0),
+		goCrapEntry("internal/a/dev.go", "Dev", 7, 20, 4, 0),
+		goCrapEntry("internal/db/db.go", "NewPool", 7, 20, 4, 0),
+		goCrapEntry("internal/db/unit.go", "Hidden", 7, 20, 4, 0),
+		goCrapEntry("tools/x/x.go", "Tool", 7, 90, 9, 0),
 	}, ",")+`]}`)
 	profile := "<root>/.cache/coverage/unit.out"
 
 	out := runCrap(t, root, env, 1, []string{
 		"apps/api/internal/a/a.go:7: Bad has CRAP 12.00 (complexity 11, coverage 100%, at most 10): split the function, or test the untested branches [code-crap]",
 		"dev.go:7: Dev has",
+		"a.go:7: Near has CRAP 10.00 (complexity 10, coverage 97%, at most 10)", // as measured, not as printed
 		"notice: crap: internal/db has no unit tests, so make check-all judges it on integration coverage",
 	}, "go", "<root>", profile, "./...")
 	for _, fn := range []string{"Fine", "Generated", "Tagged", "NewPool has", "Hidden", "Tool"} {
@@ -204,7 +206,7 @@ func TestCrapGoFailsClosed(t *testing.T) {
 		"go-crap fails":  {`{"entries":[]}`, []string{"FAKE_EXIT=1", "FAKE_STDERR=boom"}, nil, "boom"},
 		"no profile":     {`{"entries":[]}`, nil, []string{"go", "<root>", "<root>/missing.out", "./..."}, "no coverage profile"},
 		"bad go pattern": {`{"entries":[]}`, nil, []string{"go", "<root>", profile, "./nothere"}, "go failed"},
-		"path outside":   {`{"entries":[` + goCrapEntry("../m/internal/a/a.go", "F", 1, 1, 100) + `]}`, nil, nil, "not a path inside"},
+		"path outside":   {`{"entries":[` + goCrapEntry("../m/internal/a/a.go", "F", 7, 1, 1, 100) + `]}`, nil, nil, "not a path inside"},
 		"no go-crap":     {`{"entries":[]}`, []string{"PATH=" + goDir(t)}, nil, "go-crap: exec: \"go-crap\": executable file not found in $PATH (run make setup)"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -378,7 +380,7 @@ func TestGeneratedGoHeaderOnly(t *testing.T) {
 
 func TestCrapUsage(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{{"crap"}, {"crap", "go", "."}, {"crap", "go", "--integration", ".", "p"}, {"crap", "go", "--all", ".", "p"}, {"crap", "go", "--intgration", ".", "p", "./..."}, {"crap", "web", "."}, {"crap", "ts", ".", "x"}} {
+	for _, args := range [][]string{{"crap"}, {"crap", "go", "."}, {"crap", "go", "--integration", ".", "p"}, {"crap", "go", "--all", ".", "p"}, {"crap", "go", "--harness", ".", "p"}, {"crap", "go", "--intgration", ".", "p", "./..."}, {"crap", "web", "."}, {"crap", "ts", ".", "x"}} {
 		if got := runTest(t, args, nil, &bytes.Buffer{}, &bytes.Buffer{}); got != exitUsage {
 			t.Errorf("%v: exit %d, want %d", args, got, exitUsage)
 		}

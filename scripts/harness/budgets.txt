@@ -30,6 +30,9 @@ swift-format 2000 NFR-H5
 go-crap 1000 NFR-H5
 go-crap-integration 1000 NFR-H7
 crap-typescript 4000 NFR-H5
+# make crap-harness (code-crap on tools/harness, ADR 0052), in make check, 2026-12-06, Apple Silicon, load avg about
+# 14: go-crap on the profile make test-harness just wrote took 0.25 s for the whole module.
+harness-crap 1000 NFR-H5
 # make mutation-gate (test-mutants-killed, ADR 0051), in make check-all, 2026-12-06, Apple Silicon, load avg 3-4:
 # 12.0 s on the CRAP split's diff (4 Go files, 39 mutants; gremlins mutates whole files and took 8.7 s), 11.0 s
 # with one added App.tsx line on top (Stryker on the added lines; 11.5 s with its incremental file). After the
