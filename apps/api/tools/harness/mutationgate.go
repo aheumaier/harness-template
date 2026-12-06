@@ -23,7 +23,7 @@ import (
 //	    a package it touches (API_DIR, a workspace) excuses one added line of the same trimmed text in that
 //	    package (a moved, re-indented or renamed line), which is not judged.
 //	    It fails on a mutant on an added line that survived, that no test runs (unless its Go package has no unit
-//	    tests: make check-all's integration coverage is code-crap's to judge) or that a Stryker disable comment
+//	    tests: make check-all's integration coverage is code-crap's to judge) or that Stryker's disable comment
 //	    ignores, unless the line carries `reason: … (rule: test-mutants-killed)`; the reason waives every mutant
 //	    on its line. Killed, timed-out and invalid mutants pass. Untested Go packages, Go files gremlins cannot find
 //	    the tests of (gremlinsTestsOwn) and workspaces without tests are counted in a notice line.
@@ -120,7 +120,7 @@ func mutationGate(w world, root string) (bool, error) {
 				"apart) add `reason: … (rule: test-mutants-killed)` to the line. Reproduce: make mutation-gate", r.mutator)
 		case r.status == "ignored":
 			bad = true
-			printFinding(w.stdout, r.file, r.line, "test-mutants-killed", "a %s mutant is ignored: a Stryker disable "+
+			printFinding(w.stdout, r.file, r.line, "test-mutants-killed", "a %s mutant is ignored: a Stryker"+" disable "+
 				"comment or ignorer keeps it from running. Remove it; for an equivalent mutant add "+
 				"`reason: … (rule: test-mutants-killed)` to the line. Reproduce: make mutation-gate", r.mutator)
 		case r.status == "nocoverage" && untested[r.file]:

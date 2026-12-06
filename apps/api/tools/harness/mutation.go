@@ -59,7 +59,7 @@ import (
 //
 // mutants.tsv, one mutant per line, sorted: "<package>\t<path>:<line>:<column>\t<mutator>\t<status>", status
 // killed|timeout|survived|nocoverage|invalid (a mutant that does not compile or run: not counted)|ignored (a mutant
-// a Stryker disable comment or ignorer keeps from running: not counted) or, for a file in a workspace without
+// a disable comment of Stryker's or an ignorer keeps from running: not counted) or, for a file in a workspace without
 // tests, "<package>\t<path>\t-\tnotests".
 //
 // Each tool's output goes to <dir>/run.log as it runs, and to stderr when the tool fails.

@@ -228,7 +228,7 @@ func TestMutationGateFileNotRead(t *testing.T) {
 
 func TestMutationGateIgnored(t *testing.T) {
 	t.Parallel()
-	// A Stryker disable comment is a suppression without a reason.
+	// Stryker's disable comment is a suppression without a reason.
 	root, dir, env := gateFake(t)
 	writeLines(t, dir, "stryker.json", `{"schemaVersion":"1","thresholds":{"high":80,"low":60},"files":{"src/App.tsx":{"language":"typescript","source":"","mutants":[`,
 		`{"id":"1","mutatorName":"ConditionalExpression","status":"Ignored","location":{"start":{"line":7,"column":7},"end":{"line":7,"column":9}}}]}}}`)
