@@ -1,5 +1,5 @@
 // Public surface of the API client. src/gen/** is generated from api/openapi.yaml (`make gen`) and never
-// hand-edited; this file is the only hand-written code in the package.
+// hand-edited; this file is the only hand-written source in the package.
 import { Problem, type ProblemOutput } from './gen/model';
 
 export * from './gen/endpoints';
