@@ -77,7 +77,8 @@ PR; **–** needs none.
   `service` and `api`, and `platform/db` there and in other platform packages; `domainiso` an allowlist that
   reads paths below the module path; ten fixtures; the scaffold writes `repo/`; guides and the
   tracker updated
-- [ ] P2 H — handed off on 2026-12-06 (see Part 2)
+- [x] P2 H — built 2026-12-06 on branch `feat/crap-mutation-gates`, local and not pushed: `code-crap` in `make check`,
+  `test-mutants-killed` in `make check-all`, [ADR 0051](../../adr/0051-crap-and-mutation-gates.md) (see Part 2)
 - [ ] P3 – — later slice in `objectstore_service` (see Part 3)
 
 ### Part 1 — the repo layer (P1)
@@ -124,6 +125,23 @@ Handed off to a parallel session on 2026-12-06 through `/handoff`. Not built her
   timed against NFR-H3; the functions above CRAP 10 re-measured on the current tip and fixed before the gate turns
   on.
 
+Built on 2026-12-06 (branch `feat/crap-mutation-gates`, worktree `harness-template-crap`):
+
+- **`code-crap`** (`make crap`, in `make check`): go-crap v0.5.1 on the profile `make test-go` writes, and
+  crap-typescript 2.0.2 on each workspace's Vitest coverage; CRAP ≤ 10 per function, scoped to the change. A Go
+  package without unit tests is judged on integration coverage in `make check-all`.
+- **`test-mutants-killed`** (`make mutation-gate`, in `make check-all` and CI): `harness mutation-gate` mutates the
+  changed Go files and the changed lines of TypeScript, and fails on a surviving or ignored mutant on a line the
+  change adds. Two changes to the rulings above, by the user: gremlins `--diff` is dropped (the gate reads
+  gremlins' whole-file results and keeps the added lines), and StrykerJS runs with `--incremental` behind a
+  fingerprint of the workspace.
+- **Fixed before the gate turned on:** `cmd/api run` CRAP 90 → 7.33, `platform/db NewPool` 20 → 4.37,
+  `Verify` 13.13 → 10.00, telemetry `setup` 13.82 → 8.42; the api-client and the web app got the tests they
+  lacked.
+- **Measured** (Apple Silicon, warm): `make crap` 6.3 s on the full tree; `make mutation-gate` 10.4 s on this
+  change, 12.4 s with one added `App.tsx` line. CI time is not measured yet (TD-200).
+- **Deferred** to the tracker: TD-188 to TD-200.
+
 ### Part 3 — objectstore_service (P3)
 
 A later slice, run in an objectstore session with its own hooks, after ADRs 0050 and 0051 land:
@@ -150,3 +168,6 @@ A later slice, run in an objectstore session with its own hooks, after ADRs 0050
 - 2026-12-06 — Part 2 handed off; the objectstore session told to wait for ADRs 0050 and 0051.
 - 2026-12-06 — P2 started in worktree `harness-template-crap`, branch `feat/crap-mutation-gates`: `mutation.sh`
   ported to `harness mutation` (details in plan 0005's Log); the CRAP and mutation gates follow in the same PR.
+- 2026-12-06 — P2 built (see Part 2). Reviewed by `code-reviewer`, `go-reviewer`, `evasion-reviewer`,
+  `reuse-reviewer`, `shell-reviewer`, `senior-architect-reviewer` and `architecture-reviewer`; confirmed findings
+  fixed, the rest in the tracker or the ADR's blind spots. Local only: not pushed, no PR.
