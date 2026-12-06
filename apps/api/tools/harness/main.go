@@ -29,6 +29,7 @@
 //   - paths.go: rulesFile, protectedPathsFile, fixturesDir, skippedPath, specDirRE, commentRE, the protectedPath type,
 //     protectedPaths, pathspecMatch, pathspecMatchFold, matchesAny, matchesAnyFold, isRegular, resolveExisting;
 //   - diff.go: the change type, diffLines, splitLines;
+//   - json.go: readJSON, pointer;
 //   - treekey.go: the treeKey type, its methods source, stamped and stamp, greenStamp, noBase and the world methods
 //     treeKey and workingTree (ADR 0048);
 //   - markdown.go: markdown, plainText, hasLine, the ruleHeading type and ruleHeadings;

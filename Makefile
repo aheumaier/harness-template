@@ -226,11 +226,11 @@ coverage-fell: ## After make coverage: only the packages that fell since COVERAG
 # drift.yml runs it weekly. MUTATION_SINCE takes any date `git rev-list --before` does.
 MUTATION_DIR := .cache/mutation
 MUTATION_SINCE ?= 7 days ago
-mutation: ## Mutation score and surviving mutants (gremlins, Stryker) of the files changed since MUTATION_SINCE (7 days ago)
-	@scripts/harness/mutation.sh collect $(MUTATION_DIR) "$(MUTATION_SINCE)"
-	@scripts/harness/mutation.sh report $(MUTATION_DIR)/mutants.tsv "$(MUTATION_SINCE)"
-mutation-scores: ## After make mutation: only the score per package, without the surviving mutants (drift.yml's issue)
-	@scripts/harness/mutation.sh report --scores $(MUTATION_DIR)/mutants.tsv "$(MUTATION_SINCE)"
+mutation: $(HARNESS) ## Mutation score and surviving mutants (gremlins, Stryker) of the files changed since MUTATION_SINCE (7 days ago)
+	@$(HARNESS) mutation collect . $(MUTATION_DIR) "$(MUTATION_SINCE)"
+	@$(HARNESS) mutation report $(MUTATION_DIR)/mutants.tsv "$(MUTATION_SINCE)"
+mutation-scores: $(HARNESS) ## After make mutation: only the score per package, without the surviving mutants (drift.yml's issue)
+	@$(HARNESS) mutation report --scores $(MUTATION_DIR)/mutants.tsv "$(MUTATION_SINCE)"
 # Advisory (ADR 0019): drift.yml feeds this prompt to a read-only agent weekly; locally it is the dry run.
 .PHONY: review-prompt
 review-prompt: ## Prompt of a scheduled review, as drift.yml sends it: make review-prompt REVIEW=security|data-handling|modularity

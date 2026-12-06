@@ -65,7 +65,7 @@ by no required check.
 
 ## Mutation testing
 
-`make mutation` (`scripts/harness/mutation.sh`) mutates the source files changed in the last 7 days
+`make mutation` (`harness mutation`) mutates the source files changed in the last 7 days
 (`MUTATION_SINCE`, any date `git rev-list --before` takes) and reports, per package, how many mutants the
 tests killed: [gremlins](https://github.com/go-gremlins/gremlins) for `apps/api` (`*_test.go`, `testdata/`,
 generated files and the nested `tools/` modules excluded) and [Stryker](https://stryker-mutator.io) for each
@@ -92,7 +92,7 @@ not a sensor: no rule id, in neither `make check` (minutes, and its window reads
   alone hides.
 - `drift.yml` checks out the full history (`fetch-depth: 0`; a shallow clone fails closed) and runs it in
   its own step capped at 20 minutes. The scores and survivors go to its job summary; the `drift` issue gets
-  a mutation entry every week: the score table per package (`make mutation-scores`, `mutation.sh report
+  a mutation entry every week: the score table per package (`make mutation-scores`, `harness mutation report
   --scores`, no survivors) when the run succeeded, the output of a failing `make mutation`, or one line
   pointing at the step log for a step that hit the cap.
 - A threshold or ratchet needs its own ADR, justified by a finding.
