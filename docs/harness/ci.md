@@ -23,7 +23,7 @@ check's name: branch protection matches checks by name, so such a job could stan
 
 | Workflow | Trigger | Job (= status check) | Runs | Required |
 |----------|---------|----------------------|------|----------|
-| `ci.yml` | PR, push to main | `check-all` | `make setup && make check-all` minus `contract-check`, `harness-integrity`, `commits` and `specs` (own workflows, PR title, label waivers); needs Docker and pulls `OBS_IMAGE` (2.58 GB) for `make test-obs` on each fresh runner, no image cache ([ADR 0017](../adr/0017-per-worktree-observability-stack.md)); the only job that installs a browser: `make e2e-deps` installs the system libraries of Playwright's Chromium headless shell (unpinned apt, [ADR 0025](../adr/0025-browser-e2e-is-the-nfr-b2-sensor.md) known gap) and `make e2e` the browser itself, which `.github/actions/setup` (input `browser: "true"`) caches as `.bin/playwright` apart from the rest of `.bin`, keyed on the locked Playwright version; uploads `.cache/harness/timings.jsonl` as `harness-timings-check-all` (8 days) and shows latency-budget warnings as annotations; on failure uploads `.tmp/e2e` and `.tmp/dev` as `e2e-failure` (3 days) | yes |
+| `ci.yml` | PR, push to main | `check-all` | `make setup && make check-all` (with `crap-integration` and `mutation-gate`, [ADR 0051](../adr/0051-crap-and-mutation-gates.md)) minus `contract-check`, `harness-integrity`, `commits` and `specs` (own workflows, PR title, label waivers); needs Docker and pulls `OBS_IMAGE` (2.58 GB) for `make test-obs` on each fresh runner, no image cache ([ADR 0017](../adr/0017-per-worktree-observability-stack.md)); the only job that installs a browser: `make e2e-deps` installs the system libraries of Playwright's Chromium headless shell (unpinned apt, [ADR 0025](../adr/0025-browser-e2e-is-the-nfr-b2-sensor.md) known gap) and `make e2e` the browser itself, which `.github/actions/setup` (input `browser: "true"`) caches as `.bin/playwright` apart from the rest of `.bin`, keyed on the locked Playwright version; uploads `.cache/harness/timings.jsonl` as `harness-timings-check-all` (8 days) and shows latency-budget warnings as annotations; on failure uploads `.tmp/e2e` and `.tmp/dev` as `e2e-failure` (3 days) | yes |
 | | | `harness-selftest` | every fixture rejected by its sensor ([rules.md](rules.md)) | yes |
 | | | `generator-probe` | `make new-domain NAME=zzz_probe && make check`, then `make docs-quality-shape` (the generated `QUALITY.md` row is well-formed and matches its domain; deterministic, [ADR 0028](../adr/0028-quality-grades-per-domain-and-layer.md)), then `make test-scaffold NAME=zzz_probe`: the probe's generated service, handler and integration tests through `go test -json`, red unless each ran and passed, none skipped (NFR-B1); restores only the paths the generator touched and asserts a clean tree; on a PR that changes no harness file, no generator file and nothing the generated domain builds on (the API's `cmd`, `internal/platform`, Go module, sqlc and Atlas config, migrations, queries, contract, client, the JS workspace, the Postgres setup (`compose.yaml`, `setup-worktree.sh`), `docs/QUALITY.md`, `docs/generated`; `scripts/harness/unchanged.sh`, failing closed), it prints a notice and passes without running; a push to main always runs it ([ADR 0044](../adr/0044-ios-ci-on-macos.md), amended 2026-11-07) | yes |
 | | | `adoption-probe` | `make adoption-probe`: README.md "(b) Brownfield project" followed step by step on the root-`go.mod` repo in `scripts/templates/adoption-probe/`, then `make setup`, `make check` and `make harness-selftest` there (rule `harness-adoption-probe`); uploads its timing as `harness-timings-adoption-probe`. Required, not a weekly drift report, because README (b) breaks on the harness PR that causes it ([ADR 0038](../adr/0038-readme-brownfield-adoption-is-probed.md)). Template-only: in a product, where `scripts/tool-versions.env` sets `HARNESS_UPSTREAM` (README (a) step 3's `make rename WRITE=1`, [ADR 0026](../adr/0026-template-sync-is-a-drift-report.md); the file is protected config, so setting it in the template needs the label), the job prints a notice and passes without running anything, and `make adoption-probe` passes silently. Likewise when `scripts/harness/adoption-probe.sh` is removed and declined (`.harness-version` has `# declined scripts/harness/adoption-probe.sh: <why>`), as README (b) step 6 has an adopted repo do, the job prints a notice and passes without running anything (the decline line alone does not skip it: harness-integrity skips `#` lines, while removing the script needs the label), so the required check stays green and an adopted repo never edits this job, the target or the check list (the rule is not linked here because such a repo drops its rules.md entry) | yes |
@@ -50,10 +50,11 @@ of it as part of `make check`.
 `apps/api` (`go test -short`, generated files excluded, plus the module total `apps/api/...`) and per JS
 workspace with a `coverage` script (Vitest; `coverage.sh` sets the v8 provider and the json-summary
 reporter; a workspace with neither `test` nor `coverage` reads `no tests`, one with `test` only fails), and
-keeps the numbers in `.cache/coverage/coverage.tsv`. It is a trend, never a gate
+keeps the numbers in `.cache/coverage/coverage.tsv`. The percentage is a trend, never a gate
 ([ADR 0020](../adr/0020-test-coverage-is-a-trend.md)): a gate on a number invites tests written for the
-number. It fails only when it cannot measure (missing tool, failing tests, unparseable input), never on a
-percentage. It is a report, not a sensor: no rule id, in neither `make check` nor `make check-all`, and run
+number. Coverage gates only per function, through CRAP ([code-crap](rules.md#code-crap),
+[ADR 0051](../adr/0051-crap-and-mutation-gates.md)). The coverage report fails only when it cannot measure (missing tool, failing tests,
+unparseable input), never on a percentage. It is a report, not a sensor: no rule id, in neither `make check` nor `make check-all`, and run
 by no required check.
 
 - `coverage.yml` writes the table to the `coverage` job summary of every PR and push to `main`.
@@ -61,7 +62,8 @@ by no required check.
   scheduled drift run on the same branch (a manual run never becomes the baseline), uploads
   `coverage.tsv` as the `coverage` artifact (35 days) for the next run, and adds to the `drift` issue only
   the packages whose coverage fell (`make coverage-fell`). Only its baseline step gets a token.
-- A ratchet or any other threshold needs its own ADR, justified by a finding.
+- A ratchet or any other threshold needs its own ADR, justified by a finding, or a user's ruling as for
+  [ADR 0051](../adr/0051-crap-and-mutation-gates.md)'s CRAP gate.
 
 ## Mutation testing
 
@@ -95,7 +97,14 @@ not a sensor: no rule id, in neither `make check` (minutes, and its window reads
   a mutation entry every week: the score table per package (`make mutation-scores`, `harness mutation report
   --scores`, no survivors) when the run succeeded, the output of a failing `make mutation`, or one line
   pointing at the step log for a step that hit the cap.
-- A threshold or ratchet needs its own ADR, justified by a finding.
+- A threshold or ratchet needs its own ADR, justified by a finding, or a user's ruling as for
+  [ADR 0051](../adr/0051-crap-and-mutation-gates.md)'s gate.
+
+The gate is separate: `make mutation-gate` ([test-mutants-killed](rules.md#test-mutants-killed),
+[ADR 0051](../adr/0051-crap-and-mutation-gates.md)), the last serial step of `make check-all` and so of the
+required `check-all` job, mutates with the same tools and configs only the files the change touches, compared
+with `BASE_REF`, and fails on a mutant that survives on a line the change adds, or that no test runs. It has no
+score and no threshold: a single mutant fails it.
 
 ## Rule fires
 

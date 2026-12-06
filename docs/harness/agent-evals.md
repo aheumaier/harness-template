@@ -156,7 +156,7 @@ template's cases once the product has its own, is a harness change
 runs the test uncached after a change to the corpus, but not after a product change, so a product change that
 breaks a patch shows in `make check-all` and CI, which always run uncached; rebuild the patch then.
 
-The template has no business domain, no spec and no test runner in `packages/domain`, so every case is
+The template has no business domain, no spec and no test in `packages/domain`, so every case is
 planted on `apps/api/cmd/api` and `apps/api/internal/platform`, and these have no case yet:
 
 - a layer or cross-domain import that the linters miss, and a store used from another domain (needs a domain);

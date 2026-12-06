@@ -49,6 +49,8 @@ If you take nothing else, take these. Each is explained below.
    behaviour are gates ([ADR 0013](adr/0013-harness-nfr-budgets.md)).
 10. **Do not gate on coverage, mutation score or latency.** Agents game thresholds
     ([ADR 0020](adr/0020-test-coverage-is-a-trend.md), [ADR 0023](adr/0023-mutation-testing-is-a-drift-report.md)).
+    Gate what a change adds instead: each function's CRAP and each mutant on its new lines, neither of them a
+    percentage ([ADR 0051](adr/0051-crap-and-mutation-gates.md)).
 
 ---
 
@@ -419,11 +421,12 @@ can follow without judgement.
 - `make check` runs in parallel (`-k -j4`): layout check, Go lint, architecture, Go tests, analyzer and harness
   tests, shell lint, format and tests, workflow lint, secret scan, schema doc freshness, doc links, pinned
   references, fixture claims, rule lists, the assumption ledger, approved-file check, scenario tracing, web lint, architecture,
-  typecheck and tests, the Swift lock file and, with the `ios` stack group, Swift lint, format and tests. Then
+  typecheck and tests, CRAP scores of Go and web code (each after its tests), the Swift lock file and, with the `ios` stack group, Swift lint, format and tests. Then
   serially `gen-check`, and the stamp for the stop gate.
 - `make check-all` runs `check`, then in parallel: Go and dependency vulnerabilities, Atlas lint, squawk,
   append-only, Spectral, contract check, knip, deadcode, clone detection, quality-doc shape, harness integrity,
-  orphans, commits, specs, frozen tests. Then serially: integration tests, observability end-to-end, browser e2e.
+  orphans, commits, specs, frozen tests. Then serially: integration tests, CRAP scores on their coverage, observability end-to-end, browser
+  e2e, and the mutants on the lines the change adds.
 
 **PHP / .NET.** Keep `make` as the entry point (or `just`; on .NET, a Nuke or Cake build works if your team
 lives there, but one command must remain the definition of green). Map each step via
@@ -500,7 +503,8 @@ down** ([ADR 0024](adr/0024-size-and-complexity-limits-are-maintainability-senso
 to split. Token clones are a rule too ([ADR 0027](adr/0027-token-clones-are-a-maintainability-sensor.md)).
 Agents produce long functions and copy-paste readily; these are cheap, deterministic proxies for "is this
 readable". Current thresholds per stack are in [code-function-length](harness/rules.md#code-function-length)
-and its sibling rules.
+and its sibling rules. A function's complexity is also weighed against its test coverage: CRAP 10 at most
+([code-crap](harness/rules.md#code-crap), [ADR 0051](adr/0051-crap-and-mutation-gates.md)).
 
 ### 6.5 Stack profiles
 
@@ -656,8 +660,8 @@ agents create modules.
 
 | Tried | Failed because | Now | Source |
 |-------|----------------|-----|--------|
-| Coverage threshold | Agents wrote assertion-free tests to reach it | Coverage is a trend report | [ADR 0020](adr/0020-test-coverage-is-a-trend.md) |
-| Mutation score as a gate | Same gaming as coverage | Weekly drift report | [ADR 0023](adr/0023-mutation-testing-is-a-drift-report.md) |
+| Coverage threshold | Agents wrote assertion-free tests to reach it | Coverage is a trend report; CRAP per function is a gate | [ADR 0020](adr/0020-test-coverage-is-a-trend.md), [ADR 0051](adr/0051-crap-and-mutation-gates.md) |
+| Mutation score as a gate | Same gaming as coverage | Weekly drift report; no mutant may survive on an added line | [ADR 0023](adr/0023-mutation-testing-is-a-drift-report.md), [ADR 0051](adr/0051-crap-and-mutation-gates.md) |
 | Latency gates | Flaky on loaded machines | Budgets warn; nightly p95 report | [ADR 0013](adr/0013-harness-nfr-budgets.md) |
 | Unbounded `make check` | Grew to 42 s unnoticed | Scoped check, ~2 s on one file | [ADR 0014](adr/0014-make-check-scoped-to-the-change.md) |
 | PR runs its own gate workflow | A PR could rewrite its gate | Base-branch gates, PR code as data | [ADR 0010](adr/0010-base-branch-gates.md) |
@@ -674,9 +678,10 @@ agents create modules.
 
 ### 8.2 Principles behind the learnings
 
-- **Gate on invariants, report on trends.** Anything an agent can satisfy without doing the work (coverage,
-  mutation score, a date in a table) belongs in a weekly drift report, not a gate
-  ([ADR 0028](adr/0028-quality-grades-per-domain-and-layer.md)).
+- **Gate on invariants, report on trends.** Anything an agent can satisfy without doing the work (a coverage
+  percentage, a mutation score, a date in a table) belongs in a weekly drift report, not a gate
+  ([ADR 0028](adr/0028-quality-grades-per-domain-and-layer.md)). What a change adds can be gated: each
+  function's CRAP score and each mutant on the lines it adds ([ADR 0051](adr/0051-crap-and-mutation-gates.md)).
 - **Make the cheap path the right path.** The fastest way to green should be fixing the code. Protect configs,
   require reasons on suppressions, refuse edits to generated files.
 - **Every message is a prompt.** A sensor's failure output is read by an agent. It must say what to do, in one
@@ -743,7 +748,8 @@ the repository does not prescribe it for other stacks. Each step is useful on it
 13. **Drift reports** (coverage trend, mutation score, rules that never fire, dead code) once the gates are
     stable.
 
-Do not add: coverage or mutation gates, latency gates, or LLM reviewers as required checks.
+Do not add: coverage-percentage or mutation-score gates, latency gates, or LLM reviewers as required checks
+(CRAP per function is not a percentage: [ADR 0051](adr/0051-crap-and-mutation-gates.md)).
 
 ---
 
@@ -770,7 +776,7 @@ The PHP and .NET columns are suggestions, not tested in this repository.
 | Codegen from OpenAPI | oapi-codegen, orval | openapi-generator, Jane | NSwag, Kiota, openapi-generator |
 | Migrations | Atlas, sqlc | Doctrine Migrations, Laravel migrations | EF Core migrations |
 | Migration lint | Atlas lint, squawk | squawk on rendered SQL (Postgres) | squawk on `ef migrations script` (Postgres) |
-| Mutation (report only) | gremlins, Stryker | Infection | Stryker.NET |
+| Mutation (gate on added lines, weekly report) | gremlins, Stryker | Infection | Stryker.NET |
 | E2E | Playwright | Playwright, Laravel Dusk | Playwright for .NET |
 | Tool pinning | `.bin/` + sha256 in `tool-versions.env` | Docker digest, `composer.lock`, PHIVE | `global.json`, tool manifest, central packages, lock files |
 | Shell, CI, docs, commits, harness integrity | shellcheck, actionlint, `.bin/harness` (including `check-commits`) | reuse as is | reuse as is |
@@ -836,6 +842,8 @@ Everything in `C` also runs in `CA` and in the required CI `check-all` job.
 | [web-no-dead-code](harness/rules.md#web-no-dead-code) | CA, D | same | same |
 | [code-function-length](harness/rules.md#code-function-length) | E, C | PHPMD `ExcessiveMethodLength` | `S138` |
 | [code-complexity](harness/rules.md#code-complexity) | E, C | cognitive-complexity extension | `S3776` / `CA1502` |
+| [code-crap](harness/rules.md#code-crap) | C, CA (packages only integration tests cover) | PHPUnit's Crap4J report plus a threshold check | ReportGenerator's `metricThresholdForCrapScore` |
+| [test-mutants-killed](harness/rules.md#test-mutants-killed) | CA | Infection `--git-diff-lines` | Stryker.NET `--since` (whole files) |
 | [code-parameters](harness/rules.md#code-parameters) | E, C | PHPMD `ExcessiveParameterList` | `S107` |
 | [code-file-length](harness/rules.md#code-file-length) | E, C | PHPMD `ExcessiveClassLength` | `S104` |
 | [repo-no-clones](harness/rules.md#repo-no-clones) | C (Go), CA (TS) | jscpd | jscpd |
