@@ -185,11 +185,12 @@ step3_copy=(docs/harness/ docs/adr/ docs/exec-plans/ scripts/harness/ scripts/gi
   docs/QUALITY.md docs/SECURITY.md docs/RELIABILITY.md docs/generated/ docs/references/ AGENTS.md CLAUDE.md
   apps/api/internal/ .spectral.yaml apps/api/.golangci.yml apps/api/.custom-gcl.yml apps/api/.go-arch-lint.yml
   apps/api/tools/analyzers/ .claude/ .specify/ .gitignore)
-# ...or not copied here: step 2 did (layout.env, Makefile), a destination (<API_DIR>/...), the db stack
+# ...or not copied here: step 2 did (layout.env, Makefile), the template's own eval cases (agent-evals/, their
+# patches apply to the template's files only), a destination (<API_DIR>/...), the db stack
 # (compose.yaml, .squawk.toml), named twice (setup-worktree.sh), or the protected-paths.txt list instead
 # (.github/, .github/workflows/).
-step3_skip=(layout.env Makefile '<API_DIR>/internal/' '<API_DIR>/' '<API_DIR>/tools/analyzers/' compose.yaml
-  .squawk.toml setup-worktree.sh .github/ .github/workflows/)
+step3_skip=(layout.env agent-evals/ Makefile '<API_DIR>/internal/' '<API_DIR>/' '<API_DIR>/tools/analyzers/'
+  compose.yaml .squawk.toml setup-worktree.sh .github/ .github/workflows/)
 # Step 6's probe bullet: what the adopted repo drops of the probe (drop_probe), .harness-version last...
 step6_probe=(scripts/templates/adoption-probe/ scripts/harness/adoption-probe.sh
   scripts/harness/fixtures/harness-adoption-stale-layout/ scripts/test/adoption-probe.bats docs/harness/rules.md
@@ -201,7 +202,7 @@ step6_keep=(.github/workflows/ci.yml Makefile scripts/github-branch-protection.s
 # copy_step3 <path as README step 3 writes it>
 copy_step3() {
   case "$1" in
-    scripts/harness/) copy_to "$1" "" ':(exclude)scripts/harness/layout.env' ;;
+    scripts/harness/) copy_to "$1" "" ':(exclude)scripts/harness/layout.env' ':(exclude)scripts/harness/agent-evals/' ;;
     # the root pair, and the area pairs of the stack kept: api/ (apps/api/db/ goes with db, apps/web/ with web)
     AGENTS.md | CLAUDE.md) copy_to "$1" && copy_to "api/$1" ;;
     apps/api/internal/) copy_to "$1AGENTS.md" "${API_PREFIX}internal/AGENTS.md" &&

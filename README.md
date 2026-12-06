@@ -211,7 +211,8 @@ template changed since. Adopt by hand, in one reviewed harness PR:
    Do this before step 3 merges `.claude/settings.json`, because that file is what turns the hooks on.
 3. **Copy and merge the harness.** Copy these:
    - `docs/harness/`, `docs/adr/` (format and the ADRs you keep), `docs/exec-plans/`;
-   - `scripts/harness/` (but `layout.env`, which step 2 copied and edited), `scripts/git-hooks/`,
+   - `scripts/harness/` (but `layout.env`, which step 2 copied and edited, and `agent-evals/`, the template's own
+     eval cases, whose patches apply to the template's files only), `scripts/git-hooks/`,
      `scripts/test/`, `scripts/install-tools.sh`, `scripts/swift-format/Package.resolved`, `scripts/setup-worktree.sh`,
      `scripts/github-branch-protection.sh`;
    - the workflows and action listed in [protected-paths.txt](scripts/harness/protected-paths.txt),

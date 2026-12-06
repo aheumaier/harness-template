@@ -157,7 +157,12 @@ runs the test uncached after a change to the corpus, but not after a product cha
 breaks a patch shows in `make check-all` and CI, which always run uncached; rebuild the patch then.
 
 The template has no business domain, no spec and no test in `packages/domain`, so every case is
-planted on `apps/api/cmd/api` and `apps/api/internal/platform`, and these have no case yet:
+planted on `apps/api/cmd/api` and `apps/api/internal/platform`. A patch keeps away from the lines
+`make new-domain` writes next to (`routes.go`'s imports and its `harness:domain-routes` marker): CI's generator
+probe runs `make check` after `make new-domain`, and a patch whose context those lines break fails the test there.
+README (b) step 3 does not copy the cases into an adopted repo, whose files they do not apply to.
+
+These have no case yet:
 
 - a layer or cross-domain import that the linters miss, and a store used from another domain (needs a domain);
 - a `feat` whose scenarios have no test, and check 8 (needs a spec);

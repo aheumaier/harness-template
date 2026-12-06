@@ -1,15 +1,15 @@
-diff --git a/apps/api/cmd/api/routes.go b/apps/api/cmd/api/routes.go
-index 982b7e8..3494e13 100644
---- a/apps/api/cmd/api/routes.go
-+++ b/apps/api/cmd/api/routes.go
-@@ -11,6 +11,10 @@ import (
- func routes(pool *db.Pool) http.Handler {
- 	mux := http.NewServeMux()
- 	health.Register(mux, pool)
+diff --git a/apps/api/internal/platform/health/health.go b/apps/api/internal/platform/health/health.go
+index 5a979a9..87e2023 100644
+--- a/apps/api/internal/platform/health/health.go
++++ b/apps/api/internal/platform/health/health.go
+@@ -27,6 +27,10 @@ func Register(mux *http.ServeMux, db Pinger) {
+ 		RequestErrorHandlerFunc:  problem.RequestError,
+ 		ResponseErrorHandlerFunc: problem.ResponseError,
+ 	}), mux)
 +	mux.HandleFunc("GET /version", func(w http.ResponseWriter, _ *http.Request) {
 +		w.Header().Set("Content-Type", "application/json")
 +		_, _ = w.Write([]byte(`{"version":"dev"}`))
 +	})
- 	// harness:domain-routes (generator marker, keep)
- 	return mux
  }
+ 
+ // GetHealth reports 200 when the database answers within the timeout, 503 otherwise.
