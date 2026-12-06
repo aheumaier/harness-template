@@ -46,9 +46,9 @@ of it as part of `make check`.
 
 ## Coverage
 
-`make coverage` (`scripts/harness/coverage.sh`) prints unit-test statement coverage per Go package of
+`make coverage` (`.bin/harness coverage`, `apps/api/tools/harness/coverage.go`) prints unit-test statement coverage per Go package of
 `apps/api` (`go test -short`, generated files excluded, plus the module total `apps/api/...`) and per JS
-workspace with a `coverage` script (Vitest; `coverage.sh` sets the v8 provider and the json-summary
+workspace with a `coverage` script (Vitest; `harness coverage` sets the v8 provider and the json-summary
 reporter; a workspace with neither `test` nor `coverage` reads `no tests`, one with `test` only fails), and
 keeps the numbers in `.cache/coverage/coverage.tsv`. The percentage is a trend, never a gate
 ([ADR 0020](../adr/0020-test-coverage-is-a-trend.md)): a gate on a number invites tests written for the

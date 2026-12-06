@@ -61,7 +61,7 @@ nothing in run time. The evidence, re-measured here at `750c094` on 2026-11-02 o
 | 1 | The user rules on R1–R4 | each has a dated ruling in this file; ADR 0045 accepted; the status lines of ADRs 0012, 0024 and 0031 say "amended by ADR 0045" | done (2026-11-02, ruled on the product's copy, recorded here) |
 | 2 | Slice 1, pilot: `check-commits` and `protect-harness` (2 PRs) | the [pilot acceptance criteria](#pilot-acceptance-criteria) hold, measured and written into the [Log](#log) | done (2026-11-03, 2026-11-05) |
 | 3 | Slice 2, base: lint, layout, helpers, scope fixes | the [slice 2 list](#port-order) is done, `make check` green | done (2026-11-06, slices 2a–2c) |
-| 4 | Slices 3–10: the rest of `scripts/` in the [port order](#port-order) | each slice's bats files deleted, its Go tests green, its docs updated | open |
+| 4 | Slices 3–10: the rest of `scripts/` in the [port order](#port-order) | each slice's bats files deleted, its Go tests green, its docs updated | open (slice 3 done 2026-12-06) |
 | 5 | Slice 11, exit: bats removed | the [exit criteria](#exit-criteria) hold | open |
 
 ## Decisions taken
@@ -728,3 +728,20 @@ template's subcommand uncalled; the analyzers plugin already registers from `ini
     script printed it only on failure. `collect` takes the repo root as an explicit argument.
   - **`packages/api-client`** gained Vitest and Stryker (the same pins and config as `apps/web`): its
     hand-written `problemOf` had no test, so `harness mutation` would have reported it as `notests`.
+- 2026-12-06: slice 3 (`coverage.sh` → `harness coverage`), measured on an Apple Silicon Mac (load avg 11–15).
+  - **Tests (A8).** `coverage.bats` (7 cases) took 2.34 s (median of 3); the Go tests that replace them,
+    `TestCoverage*`, take 0.68 s uncached (3 runs). Each bats case has a Go test that checks at least as much,
+    plus a test per fail-closed branch, each proven by a mutation that the test kills.
+  - **`make check` (A8).** Before: 177 s after a one-line edit to `coverage.sh`, nearly all bats. After: 222 s
+    (load avg 11–15, so not comparable to before), still nearly all bats until slice 11.
+  - **Lines (A8).** Removed 329 (script 188, bats 141). Added 767: Go 423 (`coverage.go`), tests 344.
+  - **Behaviour changes.** A usage error exits 64 (ADR 0045); messages start with `harness coverage:`;
+    `package.json` and the json-summary are parsed in Go, not node (the `node` check stays: `pnpm` runs on it);
+    JSON `null` as a `package.json` fails instead of reading as no tests; a workspace is a `WEB_GLOBS` match
+    whose glob does not cross `/`, so a nested `package.json` (an e2e fixture) or one under `node_modules/` or
+    `fixtures/` is no workspace; workspaces are listed NUL-separated, so a path with a space works;
+    `generated.txt` is no longer written; `report` no longer reads `layout.env`; a failed `mkdir` exits 2, not 1;
+    each tool's output is appended to `<dir>/test.log`, emptied when `collect` starts (the script kept only the
+    last tool's).
+  - **Not changed, noted:** with `API_DIR=.` a root Go file is reported as package `main.go`, as the script did;
+    `collect .` clears `go.out`, `coverage.tsv`, `ws/` and `test.log` in the working directory.

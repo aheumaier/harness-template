@@ -15,7 +15,6 @@ scripts/test/squawk.bats
 # apps/api paths instead of a sandbox of their own (tracker TD-99). Remove a line when its test is fixed.
 scripts/test/affected.bats
 scripts/test/check-specs.bats
-scripts/test/coverage.bats
 scripts/test/fast-check.bats
 scripts/test/file-sensors.bats
 scripts/test/gen-check.bats
