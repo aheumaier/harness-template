@@ -1,5 +1,5 @@
 # Harness file (protected): what make mutation measures in apps/api (docs/adr/0023-mutation-testing-is-a-drift-report.md).
-# scripts/harness/mutation.sh passes it with --config, so gremlins reads no other config file, and unsets every
+# harness mutation (apps/api/tools/harness/mutation.go) passes it with --config, so gremlins reads no other config file, and unsets every
 # GREMLINS_* variable, which would override it. Every key gremlins v0.6.0 reads is set; the mutants are its
 # defaults, made explicit.
 unleash:

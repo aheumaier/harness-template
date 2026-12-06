@@ -52,12 +52,21 @@ func runTest(t *testing.T, args []string, stdin io.Reader, stdout, stderr io.Wri
 	return commands.dispatch(w, args)
 }
 
+// fakeTools are the tools a test links the test binary in as (linkTestBinary), by name; a test file fills it in
+// its init.
+var fakeTools = map[string]func(args []string) int{}
+
 // TestMain runs the test binary as the harness when a sandbox links it in as .bin/harness (linkHarness), so a
-// test of a wrapper runs the code under test, not whatever .bin/harness was last built. After the tests it fails
-// the run if one wrote through a sandbox hardlink into a real file (place).
+// test of a wrapper runs the code under test, not whatever .bin/harness was last built, and as one of fakeTools:
+// a hardlink, not a newly written executable (place). After the tests it fails the run if one wrote through a
+// sandbox hardlink into a real file (place).
 func TestMain(m *testing.M) {
-	if filepath.Base(os.Args[0]) == "harness" {
+	name := filepath.Base(os.Args[0])
+	if name == "harness" {
 		os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	}
+	if fake, ok := fakeTools[name]; ok {
+		os.Exit(fake(os.Args[1:]))
 	}
 	code := m.Run()
 	if changed := writtenThrough(); len(changed) > 0 {
@@ -240,8 +249,15 @@ func templateRepo(t *testing.T, files map[string][]string) string {
 // not find. Go tests run git only through it, execIn and execInput; testscript scripts run it with their own exec.
 func gitT(t *testing.T, dir string, args ...string) {
 	t.Helper()
+	gitEnvT(t, dir, nil, args...)
+}
+
+// gitEnvT is gitT with the variables env added to the environment, such as fixed commit dates.
+func gitEnvT(t *testing.T, dir string, env []string, args ...string) {
+	t.Helper()
 	cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@localhost",
 		"-c", "commit.gpgsign=false", "-c", "maintenance.auto=false"}, args...)...)
+	cmd.Env = append(os.Environ(), env...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v: %s", args, err, out)
 	}
@@ -268,11 +284,17 @@ func writeLines(t *testing.T, root, p string, lines ...string) {
 // linkHarness puts the test binary into the sandbox dir as .bin/harness; TestMain then runs it as the harness.
 func linkHarness(t *testing.T, dir string) {
 	t.Helper()
+	linkTestBinary(t, filepath.Join(dir, ".bin", "harness"))
+}
+
+// linkTestBinary puts the test binary at dst; TestMain runs it as what dst's name says.
+func linkTestBinary(t *testing.T, dst string) {
+	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	place(t, exe, filepath.Join(dir, ".bin", "harness"))
+	place(t, exe, dst)
 }
 
 // place puts the file src at dst. An executable is hardlinked: macOS assesses every newly written executable on

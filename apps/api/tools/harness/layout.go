@@ -90,6 +90,14 @@ func (l layout) has(group string) bool { return slices.Contains(l.list("STACK"),
 // apiPath joins API_DIR and a path inside it, as a repo-relative path ("." joins to the path itself).
 func (l layout) apiPath(p string) string { return path.Join(l.get("API_DIR"), p) }
 
+// apiPrefix is the prefix of a repo path inside API_DIR: "" for a module at the root, else "API_DIR/".
+func (l layout) apiPrefix() string {
+	if api := l.get("API_DIR"); api != "." {
+		return api + "/"
+	}
+	return ""
+}
+
 // parseLayout reads root's layout.env; problems are findings (`<layoutFile>[:<line>]: <message>`), err means it
 // is unreadable.
 func parseLayout(w world, root string) (layout, []string, error) {

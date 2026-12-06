@@ -148,3 +148,5 @@ A later slice, run in an objectstore session with its own hooks, after ADRs 0050
   `service → store` now). Reviewed by `senior-architect-reviewer` and `architecture-reviewer`; findings A1–A10
   accepted, two offers kept as designed (above).
 - 2026-12-06 — Part 2 handed off; the objectstore session told to wait for ADRs 0050 and 0051.
+- 2026-12-06 — P2 started in worktree `harness-template-crap`, branch `feat/crap-mutation-gates`: `mutation.sh`
+  ported to `harness mutation` (details in plan 0005's Log); the CRAP and mutation gates follow in the same PR.

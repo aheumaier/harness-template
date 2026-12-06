@@ -81,6 +81,7 @@ nothing in run time. The evidence, re-measured here at `750c094` on 2026-11-02 o
 | 2026-11-06 | `lint-harness` runs `paralleltest` next to `tparallel` (only `paralleltest` catches a test with no subtests and no `t.Parallel()`), and its process ban is on a use of `exec.Command`, `exec.CommandContext` or the type `exec.Cmd`, by package, not on the import (`world_test.go` needs `exec.ErrNotFound`) (agent) | this file, `docs/harness/rules.md` |
 | 2026-11-06 | Slice 2c closes TD-129: sync-check maps upstream's own `API_DIR` (read from the single `API_DIR` line of upstream's `layout.env`, so a newer upstream with more keys still reads; it fails closed without one) and this repo's entries under its `API_DIR` also select upstream's copy. `layout-check` refuses an unclean `API_DIR` and a harness module that no `config` entry protects or that a symlink or case variant hides. `lint-harness`'s file length goes from 556 to 529, the longest file after `layout_test.go` was split; the 556 below is the start value (agent) | this file, `docs/harness/rules.md`, ADR 0045 |
 | 2026-11-06 | Slice 2c's three rules (`repo-no-orphan-subcommands`, `harness-no-new-shell`, `harness-go-runs-no-script`) are team-convention under ADR 0015, from ADR 0045's "new harness logic is Go"; ADR 0045 stays as accepted. `harness-no-new-shell` keeps the plan's scope, all of `scripts/` and `.claude/hooks/`: a product lists its own shell scripts as `unported` in a harness PR (ADR 0045: products port theirs after the template's slices) (agent; the user chose this adopter scope, option (a), over narrowing the rule to `scripts/harness/` and `.claude/hooks/`) | this file, `docs/harness/rules.md`, README |
+| 2026-12-06 | `mutation.sh` is ported ahead of slice 7: Part 2 of the harness plan (CRAP and diff-scoped mutation gates, ADR 0051) builds its mutation gate on the Go code, as its own subcommand beside `mutation` (the user's Part 2 prompt; agent chose the port over a gate in bash, which `harness-no-new-shell` refuses) | this file, the Part 2 PR |
 
 ## Rulings
 
@@ -313,6 +314,7 @@ or stays, because deleting it touches every caller.
    race the iOS work that defines them.
 7. **Reports and tools:** mutation, NFR and rule-fires reports, CI timings, the observability scripts,
    `new-domain`, `scaffold-tests`, `gen-schema-doc`.
+   - Done 2026-12-06, ahead of order: mutation (see the [Log](#log)).
 8. **Agent jobs:** `pr-review` with `ci-agent`, `scheduled-review` (it sources `ci-agent`), and `agent-gc`.
    `pr-review.sh settings` and `screen`, and `agent-gc.sh confined`, `lock` and `patch`, are confinement and
    leak controls: their port needs a human security review. `pr-review` takes the two-PR route (Target shape), and its gate checks that the base has the
@@ -701,3 +703,28 @@ template's subcommand uncalled; the analyzers plugin already registers from `ini
     `rules.md`; the three ways past `orphans` only keep a dead subcommand alive.
 - 2026-11-26: Risks gained "A ported test checks less than the bats test it replaces", from Anthropic's Rust
   migration post (2026-11-25), read for plan 0006. Its three mitigations are proposals for the owner.
+- 2026-12-06: `mutation.sh` ported ahead of slice 7, as the first step of Part 2 of the harness plan (CRAP and
+  diff-scoped mutation gates, ADR 0051, progress in plan 0007). Part 2's mutation gate is its
+  own subcommand that reuses this code. Measured on an Apple Silicon Mac.
+  - **Tests.** The 10 bats cases take 12.6 s; the 11 Go tests that replace them (one more, for links) take
+    0.61 s uncached. Bats left: 386 tests in 43 files, 200 s in `make check` (load avg 4.5–5). The whole
+    `harness` module's `go test`: 16.3 s uncached, cached in under a second (load avg 2–3). `make check` after a
+    one-line change to a ported file: 196–205 s, nearly all bats (NFR-H4, as expected until slice 11). The test binary is the fake `gremlins` and `pnpm` (`TestMain`, hardlinked, not written).
+  - **Lines.** Removed 626 (script 316, bats 310). Added 1194: Go 718 (`mutation.go`, `mutationreport.go`,
+    `layout.go`'s `apiPrefix`), tests 476 (`mutation_test.go`, `helpers_test.go`'s fake-tool lookup).
+  - **Behaviour changes.** A usage error exits 64 (ADR 0045), not 2; messages start with `harness mutation:`; the
+    change list is read with `-z`, so git's quoting no longer matters; a generated Go file is found by reading
+    it, not by `git grep`; the json reports are parsed in Go, not node (the `node` check stays: `pnpm` runs on
+    it); a Stryker report whose `files` is an empty array is unparseable, as `null` was; a `package.json` that is
+    not an object, or whose `scripts` is neither an object nor `null`, fails (the script read it as no tests); a
+    `mutants.tsv` that exists but cannot be read fails with the read error, not "run make mutation"; `collect`
+    clears its outputs before its first check, so a failed run leaves no older report behind; tools get
+    `/dev/null` as stdin (bash passed the terminal on).
+  - **Fails closed where the script did not** (found by the evasion review): a changed Go file that is a
+    symlink, or a file name with a newline, fails the run instead of being read through the link or split in
+    two. `*.e2e.*` files are not mutated (`testFileRE`, shared with the Go side). Stryker config and
+    `package.json` keys match exactly (`Thresholds` no longer slips past the check) and `null` counts as unset.
+  - **Output.** Each tool's output is appended to `<dir>/run.log` as it runs and printed on failure; the
+    script printed it only on failure. `collect` takes the repo root as an explicit argument.
+  - **`packages/api-client`** gained Vitest and Stryker (the same pins and config as `apps/web`): its
+    hand-written `problemOf` had no test, so `harness mutation` would have reported it as `notests`.
