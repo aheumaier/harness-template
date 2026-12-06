@@ -71,7 +71,7 @@ jobs:
           # A push that moved main back or sideways (an admin's force push): its tip may never have been proven.
           elif [[ "$GITHUB_EVENT_NAME" == push ]] && ! git merge-base --is-ancestor "$BASE_REF" HEAD 2>/dev/null; then
             echo skip=false >>"$GITHUB_OUTPUT"
-          elif base="$(scripts/harness/merge-base.sh)" && git diff --quiet "$base" -- "${inputs[@]}"; then
+          elif base="$(git merge-base HEAD "$BASE_REF")" && git diff --quiet "$base" -- "${inputs[@]}"; then
             echo "::notice::nothing iOS changed since ${base:0:12}: no Swift file, Swift package, project.yml, file in IOS_DIR=$ios_dir or harness file the iOS sensors read; nothing to check on macOS (ADR 0044)"
             echo skip=true >>"$GITHUB_OUTPUT"
           else

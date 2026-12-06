@@ -175,7 +175,7 @@ be guarding a mistake agents stopped making, or it may be dead.
 ### 3.5 Scope and budgets
 
 - `make check` runs with `HARNESS_SCOPE=changed`. A sensor is skipped only when none of its inputs **and no
-  harness file** changed since the merge base ([unchanged.sh](../scripts/harness/unchanged.sh),
+  harness file** changed since the merge base ([`harness unchanged`](../apps/api/tools/harness/unchanged.go),
   [affected.sh](../scripts/harness/affected.sh)); any error means run. Go lint and tests, and TS lint and architecture, run only for
   packages affected by the change; TS typecheck and tests always run and rely on the Turborepo cache. This took `make check` from 42–60 s to about 2 s on a one-file change.
 - `make check-all` and CI run with `HARNESS_SCOPE=full`, uncached.

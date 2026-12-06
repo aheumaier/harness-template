@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Breaking-change check of the OpenAPI contract (SPEC in scripts/harness/layout.env) against the merge base with BASE_REF (merge-base.sh).
+# Breaking-change check of the OpenAPI contract (SPEC in scripts/harness/layout.env) against the merge base with BASE_REF (harness merge-base).
 # Exit 0 when the spec is new or unchanged in a compatible way; exit 1 with oasdiff's findings when it breaks
 # clients (oasdiff exit 1); exit 2 when oasdiff cannot compare the two (any other exit, e.g. 102: cannot load).
 # BREAKING_CHANGE_APPROVED=1 (CI: the `breaking-change-approved` PR label, set by a human) still prints the
@@ -15,8 +15,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/layout.sh" || exit 2 # SPEC, CONTRACT_CONSUMERS
 cd "${HARNESS_ROOT:-$HERE/../..}"
 HARNESS="${HARNESS:-$HERE/../../.bin/harness}"
-BASE_REF="${BASE_REF:-$("$HERE/merge-base.sh" --ref)}"
-base_commit="$(BASE_REF="$BASE_REF" "$HERE/merge-base.sh")"
+BASE_REF="${BASE_REF:-$("$HARNESS" merge-base --ref)}"
+base_commit="$(BASE_REF="$BASE_REF" "$HARNESS" merge-base)"
 # One file, internal refs only: oasdiff would follow an external $ref (URL or path) from the PR's spec, and
 # a change in a referenced file would not count as a spec change in contract-gate.yml.
 status=0

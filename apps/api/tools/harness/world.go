@@ -176,28 +176,35 @@ func (w world) lsFiles(root string, args ...string) ([]string, error) {
 	return files, nil
 }
 
-// baseRef is the ref the branch is compared with: ref when set, else origin/main if it exists, else main.
-func (w world) baseRef(root, ref string) (string, error) {
-	verify := func(r string) bool {
-		return w.command("git", "-C", root, "rev-parse", "-q", "--verify", r+"^{commit}").Run() == nil
+// isCommit reports whether ref names a commit in root.
+func (w world) isCommit(root, ref string) bool {
+	return w.command("git", "-C", root, "rev-parse", "-q", "--verify", ref+"^{commit}").Run() == nil
+}
+
+// defaultRef is the BASE_REF when none is set: origin/main if it exists in root, else main.
+func (w world) defaultRef(root string) string {
+	if w.isCommit(root, "origin/main") {
+		return "origin/main"
 	}
+	return "main"
+}
+
+// baseRef is the ref the branch is compared with: ref when set, else defaultRef.
+func (w world) baseRef(root, ref string) (string, error) {
 	if _, err := lookPath("git", w.environ); err != nil { // else every ref below would read as missing
 		return "", err
 	}
 	if ref == "" {
-		ref = "main"
-		if verify("origin/main") {
-			ref = "origin/main"
-		}
+		ref = w.defaultRef(root)
 	}
-	if !verify(ref) {
+	if !w.isCommit(root, ref) {
 		return "", fmt.Errorf("BASE_REF '%s' is not a commit in this clone: fetch it (git fetch origin main) or pass BASE_REF=<branch|sha>.", ref)
 	}
 	return ref, nil
 }
 
-// mergeBase is scripts/harness/merge-base.sh in root: the merge base of HEAD with baseRef. A sensor that cannot find
-// its base would compare nothing and pass.
+// mergeBase is `harness merge-base` in root: the merge base of HEAD with baseRef. A sensor that cannot find its
+// base would compare nothing and pass.
 func (w world) mergeBase(root, ref string) (string, error) {
 	ref, err := w.baseRef(root, ref)
 	if err != nil {

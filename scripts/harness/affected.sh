@@ -5,7 +5,7 @@
 #   scripts/harness/affected.sh web   JS workspaces to lint and cruise, as dirs relative to the repo
 #
 # Exit 0: the affected set, one per line, sorted; empty means no input of these sensors changed. Exit 1: run on
-# everything. Exit 2: usage. The change set is everything between the merge base (merge-base.sh) and the working
+# everything. Exit 2: usage. The change set is everything between the merge base (harness merge-base) and the working
 # tree plus untracked files. A changed package or workspace pulls in everything that depends on it: a changed
 # type can break its importers, and the type-aware ESLint rules and the Go compiler judge the importer.
 # Everything runs (exit 1) in any scope but `changed` (make check-all, CI), when a harness file, go.mod, go.sum,
@@ -23,9 +23,9 @@ cd "$ROOT" || exit 1
 # shellcheck source=layout.sh
 source scripts/harness/layout.sh || exit 1
 
-scripts/harness/unchanged.sh '*go.mod' '*go.sum' '*package.json' pnpm-lock.yaml pnpm-workspace.yaml turbo.json ||
+.bin/harness unchanged '*go.mod' '*go.sum' '*package.json' pnpm-lock.yaml pnpm-workspace.yaml turbo.json ||
   exit 1
-base="$(scripts/harness/merge-base.sh 2>/dev/null)" || exit 1
+base="$(.bin/harness merge-base 2>/dev/null)" || exit 1
 # --no-renames: a moved file counts at its old path too. Markdown feeds none of these sensors.
 changed="$(git diff --name-only --no-renames "$base" -- && git ls-files -o --exclude-standard)" || exit 1
 changed="$(printf '%s\n' "$changed" | grep -v '\.md$')"

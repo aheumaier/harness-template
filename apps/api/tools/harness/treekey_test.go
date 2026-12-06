@@ -211,7 +211,7 @@ func TestTreeKeyNoBase(t *testing.T) {
 // read the layout; `make check MAKE=true` runs check with every sensor green, MAKE=false with every one red.
 func makeSandbox(t *testing.T) string {
 	t.Helper()
-	dir := sandbox(t, "Makefile", "scripts/tool-versions.env", "scripts/harness/merge-base.sh")
+	dir := sandbox(t, "Makefile", "scripts/tool-versions.env")
 	old := time.Unix(0, 0) // older than .bin/harness, so make does not rebuild it
 	if err := os.Chtimes(filepath.Join(dir, "scripts/tool-versions.env"), old, old); err != nil {
 		t.Fatal(err)

@@ -4,7 +4,7 @@ bats_require_minimum_version 1.5.0
 load helpers
 
 setup() {
-  sandbox scripts/harness/contract-check.sh scripts/harness/merge-base.sh
+  sandbox scripts/harness/contract-check.sh
   export HARNESS="$REPO/.bin/harness" # spec-refs; the sandbox has no .bin
   contract /a /b
   sandbox_base

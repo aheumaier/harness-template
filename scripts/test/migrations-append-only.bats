@@ -4,7 +4,8 @@ bats_require_minimum_version 1.5.0
 load helpers
 
 setup() {
-  sandbox scripts/harness/migrations-append-only.sh scripts/harness/merge-base.sh
+  sandbox scripts/harness/migrations-append-only.sh
+  export HARNESS="$REPO/.bin/harness" # merge-base; the sandbox has no .bin
   MIG="$SANDBOX/apps/api/db/migrations"
   mkdir -p "$MIG"
   printf '%s\n' 'CREATE TABLE t (x int);' >"$MIG/1_a.sql"

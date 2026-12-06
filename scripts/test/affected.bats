@@ -6,7 +6,7 @@ bats_require_minimum_version 1.5.0
 load helpers
 
 setup() {
-  sandbox scripts/harness/affected.sh scripts/harness/unchanged.sh scripts/harness/merge-base.sh \
+  sandbox scripts/harness/affected.sh .bin/harness \
     scripts/harness/protected-paths.txt scripts/tool-versions.env
   A="$SANDBOX/scripts/harness/affected.sh"
   # model ← service ← cmd; other imports model only in its external test; lone imports nothing.

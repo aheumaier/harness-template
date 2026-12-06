@@ -99,10 +99,22 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # On a pull request the gate below runs .bin/harness, so it is built first. No Go cache here: the setup
+      # action further down decides about the cache (save-caches).
+      - if: github.event_name == 'pull_request'
+        name: Load scripts/harness/layout.env (API_DIR)
+        run: scripts/harness/layout.sh --print >>"$GITHUB_ENV"
+      - if: github.event_name == 'pull_request'
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: ${{ env.API_DIR }}/go.mod
+          cache: false
+      - if: github.event_name == 'pull_request'
+        run: make .bin/harness
       # What the generated code builds on: the generator and its template, the API's entry point, platform, Go
       # module, sqlc and Atlas config, migrations, queries, contract and client, the JS workspace, the Postgres the
       # integration tests run on, and the files the generator writes into. A domain's own code is no input.
-      # unchanged.sh adds every protected path and fails closed.
+      # `harness unchanged` adds every protected path and fails closed.
       - name: Does this PR change the generator, what it builds on, or a harness file?
         id: gate
         shell: bash
@@ -117,7 +129,8 @@ jobs:
             p="$(sed -n "s/^$v=//p" <<<"$layout")"
             [[ -z "$p" ]] || inputs+=("$p")
           done
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && HARNESS_SCOPE=changed scripts/harness/unchanged.sh "${inputs[@]}"; then
+          # "$PWD/" because knip (web-no-dead-code) reads `.bin/harness` as an unlisted binary named harness.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && HARNESS_SCOPE=changed "$PWD/.bin/harness" unchanged "${inputs[@]}"; then
             echo "::notice::this PR changes no harness file, generator or file the generated domain builds on: the generator's output passes as on its base, nothing to prove"
             echo skip=true >>"$GITHUB_OUTPUT"
           else
