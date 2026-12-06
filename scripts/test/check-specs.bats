@@ -4,7 +4,8 @@ bats_require_minimum_version 1.5.0
 load helpers
 
 setup() {
-  sandbox scripts/harness/check-specs.sh scripts/harness/merge-base.sh scripts/harness/protected-paths.txt
+  sandbox scripts/harness/check-specs.sh scripts/harness/protected-paths.txt
+  export HARNESS="$REPO/.bin/harness" # merge-base; the sandbox has no .bin
   mkdir -p "$SANDBOX/apps/web" "$SANDBOX/docs"
   printf '%s\n' x | tee "$SANDBOX/apps/web/x" >"$SANDBOX/docs/x"
   sandbox_base

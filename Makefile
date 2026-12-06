@@ -291,14 +291,14 @@ fmt: $(GCL) ## Auto-format Go, shell and (ios in STACK, on macOS) Swift code
 # up after 5 s. lint-go and lint-harness start together under make -j, so both wait for the lock (--allow-serial-runners;
 # each config's run.timeout bounds the holder) instead of failing with "parallel golangci-lint is running". run.sh
 # times the wait as lint time.
-lint-go: $(GCL)
+lint-go: $(GCL) $(HARNESS)
 	@$(call scoped,go,./...) $(RUN) golangci-lint go-no-root-context,go-db-only-in-store,go-http-only-in-api,go-test-helpers-only-in-tests,go-domain-isolation,go-structured-logging,go-sec,go-format,$(SIZE_RULES),repo-no-clones --dir $(API_DIR) -- $(CURDIR)/$(GCL) run --allow-serial-runners $$scope
 
 # The .bin/harness module under its own config (tools/harness/.golangci.yml, ADR 0045): lint-go's ./... stops at
 # the module boundary (fmt's does not, so make fmt formats it). In make check it runs only when a harness file
-# changed: unchanged.sh also counts every protected path, and the module is one.
-lint-harness: $(GCL)
-	@if scripts/harness/unchanged.sh $(API_DIR)/tools/harness; then echo "$@: skipped, no harness file changed (make check-all runs it)"; \
+# changed: `harness unchanged` also counts every protected path, and the module is one.
+lint-harness: $(GCL) $(HARNESS)
+	@if $(HARNESS) unchanged $(API_DIR)/tools/harness; then echo "$@: skipped, no harness file changed (make check-all runs it)"; \
 	else $(RUN) golangci-lint-harness harness-tests-parallel,harness-tests-exec-in-helpers,go-format,$(SIZE_RULES) --dir $(API_DIR)/tools/harness -- $(CURDIR)/$(GCL) run --allow-serial-runners ./...; fi
 
 arch-go:
@@ -307,7 +307,7 @@ arch-go:
 # go test writes its coverage profile from the start, a package at a time: the profile lands by rename, so a
 # concurrent make check in this worktree (a reviewer subagent's) never reads one half written. It may still read
 # the other run's whole profile, of another scope: crap-go then reports a function at 0% coverage; run it again.
-test-go:
+test-go: $(HARNESS)
 	@trap 'rm -f $(COVER_UNIT).$$$$' EXIT; mkdir -p $(COVERAGE_DIR); $(call scoped,go,./...) $(RUN) go-test go-tests-pass,api-responses-approved --dir $(API_DIR) -- go test -race $(GO_TEST_COUNT) -short -coverprofile=$(CURDIR)/$(COVER_UNIT).$$$$ $$scope && mv -f $(COVER_UNIT).$$$$ $(COVER_UNIT)
 
 test-analyzers:
@@ -316,8 +316,8 @@ test-analyzers:
 # Go's test cache tracks only files inside the module, so a changed shell or harness file, or docs/QUALITY.md
 # (qualityrows_test.go), runs the tests uncached: else make check could replay an old pass (exec plan 0005).
 # A test that reads another repo file outside the module adds it here.
-test-harness:
-	@count='$(GO_TEST_COUNT)'; scripts/harness/unchanged.sh $(SH_PATHSPEC) docs/QUALITY.md || count=-count=1; \
+test-harness: $(HARNESS)
+	@count='$(GO_TEST_COUNT)'; $(HARNESS) unchanged $(SH_PATHSPEC) docs/QUALITY.md || count=-count=1; \
 	$(RUN) harness-tests go-tests-pass,harness-reads-layout --dir $(API_DIR)/tools/harness -- go test $$count ./...
 
 vuln-go:
@@ -329,10 +329,10 @@ deadcode-go: ## Unreachable Go functions in apps/api and tools/harness (check-al
 
 ##@ Web sensors (the workspaces of WEB_GLOBS)
 .PHONY: lint-web arch-web typecheck-web test-web crap-web knip clones-web
-lint-web:
+lint-web: $(HARNESS)
 	@$(call scoped,web,.) $(RUN) eslint web-no-direct-http,web-domain-pure,web-lint,$(SIZE_RULES) -- eslint --max-warnings=0 $$scope
 
-arch-web:
+arch-web: $(HARNESS)
 	@$(call scoped,web,$(WEB_DIRS)) $(RUN) dependency-cruiser web-domain-pure,web-no-cross-app -- depcruise $$scope --config .dependency-cruiser.cjs --output-type err $(DEPCRUISE_CACHE)
 
 typecheck-web:
@@ -375,12 +375,13 @@ check-ios: ## Every iOS sensor, those needing Xcode too (the macOS CI job)
 # would otherwise search the parent folders; with tests there but no package, nothing would run them, so it fails.
 # swift test compiles only the test targets the manifest declares: `harness swift-tests` fails on a Swift file in
 # Tests/ that none of them compiles (ADR 0044), and swift test still runs, so both kinds of finding show at once.
-# .bin/harness is built only past the skips, so a skip by name needs no Go. In scope full (CI, check-all) SwiftPM
-# may use only the versions in Package.resolved, so a lockfile left stale by a manifest change fails swift test
+# A skip by name needs no Go: the scope skip uses .bin/harness when it is there (a missing binary exits 127, so
+# the sensor runs: fails closed), and it is built only past the skips. In scope full (CI, check-all) SwiftPM may
+# use only the versions in Package.resolved, so a lockfile left stale by a manifest change fails swift test
 # (reported as ios-tests-pass) rather than resolving fresh; locally a new dependency resolves as usual.
 test-ios: ## Swift unit tests of the package in IOS_DIR (swift test)
 	@[[ -n "$(IOS_DIR)" ]] || { echo "$@: skipped, IOS_DIR is empty in scripts/harness/layout.env (no iOS app)"; exit 0; }; \
-	if scripts/harness/unchanged.sh '*.swift' 'Package.resolved' '*/Package.resolved' '$(IOS_DIR)'; then \
+	if $(HARNESS) unchanged '*.swift' 'Package.resolved' '*/Package.resolved' '$(IOS_DIR)'; then \
 	  echo "$@: skipped, no Swift file or file in IOS_DIR changed (make check-all runs it)"; exit 0; fi; \
 	if [[ ! -f "$(IOS_DIR)/Package.swift" ]]; then \
 	  tests="$$(git ls-files -co --exclude-standard -- '$(IOS_DIR)/Tests/*.swift')" || exit 2; \
@@ -397,12 +398,12 @@ test-ios: ## Swift unit tests of the package in IOS_DIR (swift test)
 # `$(call swift_files) <command on "$${files[@]}">`: the Swift files the linters read (owner decision Q8 of exec
 # plan 0004), each git-known *.swift under PRODUCT_GLOBS or WEB_GLOBS (layout.env) and not under GENERATED_GLOBS.
 # Skips the target by name when there is none, or in make check when no Swift file changed (their configs are
-# harness files, which unchanged.sh always counts). The configs are named, so a nested one never applies. -z: git
+# harness files, which `harness unchanged` always counts). The configs are named, so a nested one never applies. -z: git
 # quotes a name with a non-ASCII byte, `"`, `\` or a tab, which would drop out (a newline in a name still splits it).
 # SwiftPM compiles the Swift behind a link to a directory, which git lists as one file: those files are added, but
 # none under a hidden directory (.build, .swiftpm: dependency checkouts and build output, which git ignores).
 swift_files = set -o pipefail; \
-	if scripts/harness/unchanged.sh '*.swift'; then echo "$@: skipped, no Swift file changed (make check-all runs it)"; exit 0; fi; \
+	if $(HARNESS) unchanged '*.swift'; then echo "$@: skipped, no Swift file changed (make check-all runs it)"; exit 0; fi; \
 	list="$$(git ls-files -z -co --exclude-standard -- $(foreach g,$(sort $(subst :, ,$(PRODUCT_GLOBS) $(WEB_GLOBS))),'$(g)') \
 	  $(foreach g,$(subst :, ,$(GENERATED_GLOBS)),':(exclude)$(g)') | tr '\0' '\n')" || exit 2; files=(); \
 	while IFS= read -r f; do \
@@ -465,7 +466,7 @@ approve: $(HARNESS) ## Rewrite the approved responses from the handler tests, th
 
 # In make check, runs only when the spec, an approved response or a harness file changed (rules.md#harness-scope).
 approved-check: $(HARNESS) ## Every approved response (testdata/approved/*.json) is one the OpenAPI spec allows
-	@if scripts/harness/unchanged.sh $(SPEC) '*/testdata/approved/*'; then \
+	@if $(HARNESS) unchanged $(SPEC) '*/testdata/approved/*'; then \
 	  echo "$@: skipped, neither the spec nor an approved response changed (make check-all runs it)"; \
 	else $(RUN) approved-check api-approved-match-contract -- $(HARNESS) approved-check .; fi
 
@@ -478,7 +479,9 @@ upstream-drift: $(HARNESS) ## oasdiff breaking changes from each vendored upstre
 
 ##@ Database
 .PHONY: lint-migrations squawk migrations-append-only gen-schema-doc schema-doc-fresh test-integration crap-integration test-scaffold
-BASE_REF ?= $(shell scripts/harness/merge-base.sh --ref)
+# Default BASE_REF: origin/main if it exists, else main, the rule of world.defaultRef (harness merge-base --ref).
+# Plain git because make expands it before it can build $(HARNESS); change both together.
+BASE_REF ?= $(shell git rev-parse -q --verify origin/main^{commit} >/dev/null && echo origin/main || echo main)
 ATLAS_LINT_SCOPE ?= --git-base "$(BASE_REF)"
 
 lint-migrations: ## Atlas migrate lint (destructive + incompatible), needs Docker
@@ -487,7 +490,7 @@ lint-migrations: ## Atlas migrate lint (destructive + incompatible), needs Docke
 squawk: ## Postgres locking checks on migrations
 	@$(RUN) squawk db-safe-locking -- scripts/harness/squawk.sh
 
-migrations-append-only: ## Migrations on BASE_REF are never edited or deleted (migration-gate)
+migrations-append-only: $(HARNESS) ## Migrations on BASE_REF are never edited or deleted (migration-gate)
 	@$(RUN) migrations db-append-only-migrations -- env BASE_REF="$(BASE_REF)" scripts/harness/migrations-append-only.sh
 
 gen-schema-doc: ## Regenerate docs/generated/db-schema.md (needs Docker)
@@ -510,17 +513,17 @@ test-scaffold: ## After make new-domain NAME=<name>: each of its scaffolded test
 # Every shell script and bats file, except fixture overlays (deliberate violations).
 # .specify/ is spec-kit's vendored code (ADR 0011): replaced on upgrade, not edited.
 SH_FILES = $(shell git ls-files -co --exclude-standard '*.sh' '*.bash' '*.bats' 'scripts/git-hooks/*' ':!:scripts/harness/fixtures/*/files/**' ':!:.specify/**')
-# The shell, bats and harness files (unchanged.sh also counts every protected path), for sh_sensor and test-harness.
+# The shell, bats and harness files (`harness unchanged` also counts every protected path), for sh_sensor and test-harness.
 SH_PATHSPEC := '*.sh' '*.bash' '*.bats' 'scripts/*'
 # $(call sh_sensor,<command>): in make check, runs only when a shell, bats or harness file changed
 # (rules.md#harness-scope); make check-all and CI always run it.
-sh_sensor = if scripts/harness/unchanged.sh $(SH_PATHSPEC); then \
+sh_sensor = if $(HARNESS) unchanged $(SH_PATHSPEC); then \
 	echo "$@: skipped, no shell or harness file changed (make check-all runs it)"; else $(1); fi
 
-lint-sh: ## shellcheck (.shellcheckrc) on every shell script
+lint-sh: $(HARNESS) ## shellcheck (.shellcheckrc) on every shell script
 	@$(call sh_sensor,$(RUN) shellcheck sh-shellcheck -- shellcheck -f gcc $(SH_FILES))
 
-fmt-check-sh: ## shfmt (style from .editorconfig) on every shell script
+fmt-check-sh: $(HARNESS) ## shfmt (style from .editorconfig) on every shell script
 	@$(call sh_sensor,$(RUN) shfmt sh-format -- shfmt -d $(SH_FILES))
 
 test-sh: $(HARNESS) ## bats tests for scripts/ and .claude/hooks/ (scripts/test)
@@ -530,7 +533,7 @@ test-sh: $(HARNESS) ## bats tests for scripts/ and .claude/hooks/ (scripts/test)
 .PHONY: secrets vuln-deps swift-resolved
 # The sensor id is the rule id: budgets.txt row repo-no-secrets (NFR-H9). $(TOOLS_STAMP) runs install-tools.sh
 # (Trivy too) once tool-versions.env changes, before the scan, not racing it under -j4.
-secrets: $(TOOLS_STAMP) ## Offline secret scan of the git-known files (in make check, only the changed ones)
+secrets: $(TOOLS_STAMP) $(HARNESS) ## Offline secret scan of the git-known files (in make check, only the changed ones)
 	@$(RUN) repo-no-secrets repo-no-secrets -- scripts/harness/trivy.sh secret
 
 vuln-deps: $(TOOLS_STAMP) ## Known vulns in pnpm-lock.yaml, every go.mod and Package.resolved (fetches the Trivy DB into .cache/trivy)
@@ -569,7 +572,7 @@ adoption-probe: ## README (b) followed on a root-go.mod repo ends green: setup, 
 commits: $(HARNESS) ## Commit subjects (and PR_TITLE) since BASE_REF follow Conventional Commits
 	@$(RUN) commits git-conventional-commits -- env BASE_REF="$(BASE_REF)" $(HARNESS) check-commits .
 
-specs: ## spec-kit specs/ are well formed; feat changes to PRODUCT_GLOBS (layout.env) come with a spec (vs BASE_REF)
+specs: $(HARNESS) ## spec-kit specs/ are well formed; feat changes to PRODUCT_GLOBS (layout.env) come with a spec (vs BASE_REF)
 	@$(RUN) specs specs-structure,specs-required-for-features -- env BASE_REF="$(BASE_REF)" scripts/harness/check-specs.sh
 
 specs-frozen: $(HARNESS) ## Tests committed with Test-Writer: stay unchanged, unless their spec changed or a later test commit changed them (vs BASE_REF)
@@ -577,7 +580,7 @@ specs-frozen: $(HARNESS) ## Tests committed with Test-Writer: stay unchanged, un
 
 # In make check, runs only when specs/, a test file or another harness file changed (rules.md#harness-scope).
 specs-tested: $(HARNESS) ## Every acceptance scenario in specs/ is named by a test (with db, one a user sees by a journey or integration test), or marked (untested: <reason>); (unit: <reason>) lets a unit test trace it
-	@if scripts/harness/unchanged.sh 'specs/*' '*_test.go' '*.test.*' '*.spec.*' '*.e2e.*' '*Tests.swift'; then \
+	@if $(HARNESS) unchanged 'specs/*' '*_test.go' '*.test.*' '*.spec.*' '*.e2e.*' '*Tests.swift'; then \
 	  echo "$@: skipped, neither specs/ nor a test file changed (make check-all runs it)"; \
 	else $(RUN) specs-tested specs-scenarios-tested -- $(HARNESS) specs-tested .; fi
 
@@ -600,13 +603,13 @@ docs-quality: $(HARNESS) ## docs/QUALITY.md rows were graded in the last 30 days
 
 # In make check, runs only when rules.md, a fixture or another harness file changed (rules.md#harness-scope).
 fixture-claims: $(HARNESS) ## Every rules.md Fixture line names fixtures that exist and test that rule, or none (<reason>)
-	@if scripts/harness/unchanged.sh docs/harness/rules.md 'scripts/harness/fixtures/*'; then \
+	@if $(HARNESS) unchanged docs/harness/rules.md 'scripts/harness/fixtures/*'; then \
 	  echo "$@: skipped, neither rules.md nor a fixture changed (make check-all runs it)"; \
 	else $(RUN) fixture-claims rules-fixture-claims -- $(HARNESS) fixture-claims .; fi
 
 # In make check, runs only when rules.md or a harness file changed: the review agents it reads are harness files.
 rule-lists: $(HARNESS) ## The review agents' Skip lists name only rules.md ids, and every rule of a section they skip
-	@if scripts/harness/unchanged.sh docs/harness/rules.md; then \
+	@if $(HARNESS) unchanged docs/harness/rules.md; then \
 	  echo "$@: skipped, neither rules.md nor a harness file changed (make check-all runs it)"; \
 	else $(RUN) rule-lists harness-rule-lists-match -- $(HARNESS) rule-lists .; fi
 

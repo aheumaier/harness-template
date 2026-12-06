@@ -6,7 +6,7 @@ bats_require_minimum_version 1.5.0
 load helpers
 
 setup() {
-  sandbox scripts/harness/trivy.sh scripts/harness/unchanged.sh scripts/harness/merge-base.sh \
+  sandbox scripts/harness/trivy.sh .bin/harness \
     scripts/harness/protected-paths.txt scripts/tool-versions.env
   T="$SANDBOX/scripts/harness/trivy.sh"
   mkdir -p "$SANDBOX/.bin" "$SANDBOX/docs"

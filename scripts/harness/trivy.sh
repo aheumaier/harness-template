@@ -44,8 +44,8 @@ files() { # NUL-separated paths to scan
   local base
   if ((staged)); then # added, copied, modified, renamed or type-changed; GIT_INDEX_FILE is git commit's index
     git diff -z --cached --name-only --no-renames --diff-filter=ACMRT --
-  elif [[ "$mode" == secret ]] && scripts/harness/unchanged.sh trivy.yaml &&
-    base="$(scripts/harness/merge-base.sh 2>/dev/null)"; then
+  elif [[ "$mode" == secret ]] && .bin/harness unchanged trivy.yaml &&
+    base="$(.bin/harness merge-base 2>/dev/null)"; then
     git diff -z --name-only --no-renames "$base" -- && git ls-files -z -o --exclude-standard
   else
     git ls-files -z -co --exclude-standard

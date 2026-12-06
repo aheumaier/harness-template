@@ -20,6 +20,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=layout.sh
 source "$HERE/layout.sh" || exit 2
 cd "${HARNESS_ROOT:-$HERE/../..}"
+HARNESS="${HARNESS:-$HERE/../../.bin/harness}" # the script's own checkout: HARNESS_ROOT (the PR head in CI) has none
 OPEN_CLARIFICATION='\[NEEDS CLARIFICATION:|: NEEDS CLARIFICATION[[:space:]]*$'
 fail=0
 err() {
@@ -55,7 +56,7 @@ done
 
 # --- specs-required-for-features ----------------------------------------------------------------------
 if [[ "${NO_SPEC_NEEDED:-0}" != 1 ]]; then
-  base="$("$HERE/merge-base.sh")"
+  base="$("$HARNESS" merge-base)"
   feat='^feat(\([^)]*\))?!?:'
   # Product code: PRODUCT_GLOBS minus harness files (analyzers, linter configs), planned in exec-plans.
   product=("${PRODUCT_GLOBS[@]}")

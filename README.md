@@ -155,8 +155,8 @@ The harness has three kinds of parts:
 - **Generic parts** carry over to any repo as they are:
   - the guide layout and `AGENTS.md`/`CLAUDE.md` pairs;
   - the rules.md format (rule, why, sensor, remediation, fixture);
-  - in `scripts/harness/`: `run.sh`, `unchanged.sh`, `determinism.sh`, `timing.sh`, `nfr-report.sh`,
-    `merge-base.sh`, `trivy.sh`, `hook-bootstrap.sh`, `sync-check.sh`, and `selftest.sh`;
+  - in `scripts/harness/`: `run.sh`, `determinism.sh`, `timing.sh`, `nfr-report.sh`, `trivy.sh`,
+    `hook-bootstrap.sh`, `sync-check.sh`, and `selftest.sh`; `.bin/harness unchanged` and `merge-base`;
   - in `.claude/hooks/`: `protect-harness.sh`, `guard-bash.sh`, `stop-gate.sh`, `only-make-check.sh` and
     `only-test-files.sh`;
   - the Go harness tool in `<API_DIR>/tools/harness/` (integrity-check's excludes come from `GENERATED_GLOBS`);

@@ -56,6 +56,15 @@ func runTest(t *testing.T, args []string, stdin io.Reader, stdout, stderr io.Wri
 // its init.
 var fakeTools = map[string]func(args []string) int{}
 
+// runAt is runTest in the working directory dir, with no stdin; it returns the exit code and both outputs.
+func runAt(t *testing.T, dir string, args []string, env ...string) (code int, stdout, stderr string) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	w := testWorld(t, &out, env...)
+	w.cwd, w.stderr = dir, &errOut
+	return commands.dispatch(w, args), out.String(), errOut.String()
+}
+
 // TestMain runs the test binary as the harness when a sandbox links it in as .bin/harness (linkHarness), so a
 // test of a wrapper runs the code under test, not whatever .bin/harness was last built, and as one of fakeTools:
 // a hardlink, not a newly written executable (place). After the tests it fails the run if one wrote through a

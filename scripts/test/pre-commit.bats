@@ -6,8 +6,8 @@ load helpers
 
 setup() {
   sandbox scripts/git-hooks/pre-commit scripts/harness/pre-commit.sh scripts/harness/file-sensors.sh \
-    scripts/harness/run.sh scripts/harness/timing.sh scripts/harness/trivy.sh scripts/harness/unchanged.sh \
-    scripts/harness/merge-base.sh scripts/harness/trivy-secret.yaml scripts/harness/protected-paths.txt \
+    scripts/harness/run.sh scripts/harness/timing.sh scripts/harness/trivy.sh \
+    scripts/harness/trivy-secret.yaml scripts/harness/protected-paths.txt \
     scripts/tool-versions.env trivy.yaml .editorconfig .shellcheckrc apps/api/.golangci.yml apps/api/go.mod
   mkdir -p "$SANDBOX/.bin" "$SANDBOX/docs/harness" "$SANDBOX/scripts/lib"
   local t

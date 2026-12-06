@@ -123,7 +123,7 @@ ios_targets() { targets IOS_SWIFT_TARGETS && targets IOS_XCODE_TARGETS; }
 }
 
 @test "test-ios: skipped by name with an empty IOS_DIR or with neither a Package.swift nor Swift tests, stops without a developer directory" {
-  sandbox Makefile scripts/tool-versions.env scripts/harness/unchanged.sh scripts/harness/run.sh scripts/harness/timing.sh \
+  sandbox Makefile scripts/tool-versions.env .bin/harness scripts/harness/run.sh scripts/harness/timing.sh \
     docs/harness/rules.md
   # An adopter's layout.env may have no IOS_DIR line yet (README: it adds one when it syncs).
   edit scripts/harness/layout.env '/^IOS_DIR=/d'
@@ -171,7 +171,7 @@ ios_targets() { targets IOS_SWIFT_TARGETS && targets IOS_XCODE_TARGETS; }
 }
 
 @test "lint-ios and fmt-check-ios read every Swift file under PRODUCT_GLOBS and WEB_GLOBS but generated code, or skip by name" {
-  sandbox Makefile scripts/tool-versions.env scripts/harness/unchanged.sh scripts/harness/run.sh scripts/harness/timing.sh \
+  sandbox Makefile scripts/tool-versions.env .bin/harness scripts/harness/run.sh scripts/harness/timing.sh \
     scripts/harness/file-sensors.sh scripts/harness/swiftlint.sh scripts/harness/swift-format.sh docs/harness/rules.md scripts/install-tools.sh \
     scripts/swift-format/Package.resolved
   mkdir -p "$SANDBOX/.bin" && touch "$SANDBOX/.bin/.tools-stamp" # installed: newer than its prerequisites

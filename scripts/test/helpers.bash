@@ -49,6 +49,7 @@ sandbox() {
     cp "$REPO/$f" "$SANDBOX/$f"
   done
   git -C "$SANDBOX" init -q
+  printf '/.bin/\n' >>"$SANDBOX/.git/info/exclude" # a sandboxed .bin/harness (9 MB) is never committed
 }
 
 # edit <file> <sed-expr>: edits a sandbox file in place (portable sed -i). A sandboxed executable is a hardlink:

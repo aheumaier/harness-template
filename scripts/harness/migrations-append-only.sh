@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Migrations are append-only: a migration that exists at the merge base with BASE_REF (merge-base.sh) must
+# Migrations are append-only: a migration that exists at the merge base with BASE_REF (harness merge-base) must
 # not be modified, renamed or deleted. Used by `make migrations-append-only` (check-all) and migration-gate.yml.
 #
 # Checks both the base's MIGRATIONS_DIR (from the base copy of scripts/harness/layout.env) and the head's, so a
@@ -12,8 +12,18 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE/../.."
 # shellcheck source=layout.sh
 source "$HERE/layout.sh" || exit 2
-BASE_REF="${BASE_REF:-$("$HERE/merge-base.sh" --ref)}"
-base="$(BASE_REF="$BASE_REF" "$HERE/merge-base.sh")"
+HARNESS="${HARNESS:-$HERE/../../.bin/harness}"
+# The migration hook (fast-check.sh) runs this without make, so the binary may be missing or older than this
+# script (a usage error): say so. Its own failure (exit 2) has already said why.
+merge_base() {
+  "$HARNESS" merge-base "$@" || {
+    local rc=$?
+    ((rc == 2)) || echo "migrations-append-only: .bin/harness is missing or out of date (exit $rc): run \`make .bin/harness\`" >&2
+    exit 2
+  }
+}
+BASE_REF="${BASE_REF:-$(merge_base --ref)}"
+base="$(BASE_REF="$BASE_REF" merge_base)"
 
 base_dir="$MIGRATIONS_DIR"
 if git cat-file -e "$base:scripts/harness/layout.env" 2>/dev/null; then
