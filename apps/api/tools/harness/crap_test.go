@@ -100,6 +100,7 @@ func fakeCrap(args []string, project, flag string, want ...string) int {
 func crapFake(t *testing.T) (root, report string, env []string) {
 	t.Helper()
 	root = sandbox(t)
+	writeLines(t, root, layoutFile, templateLayout...) // not the repo's own: an adopter's paths differ from the tests'
 	dir := t.TempDir()
 	report = filepath.Join(dir, "report.json")
 	env = []string{fakesOnPath(t, dir, "go-crap", "crap-typescript"), "FAKE_REPORT=" + report}
