@@ -60,8 +60,8 @@ func fakeCoverage() error {
 }
 
 // fakeCrap prints FAKE_REPORT and exits FAKE_EXIT (0 when unset); it fails (3) unless it runs where its project
-// file is, PWD agreeing, flag is among its args with a value (for --coverage-profile, a file), and so are the
-// other wanted args.
+// file is, PWD agreeing, flag is among its args with a value (for --coverage-profile, a coverage profile in that directory),
+// and so are the other wanted args.
 func fakeCrap(args []string, project, flag string, want ...string) int {
 	i := slices.Index(args, flag)
 	cwd, _ := os.Getwd()
@@ -75,6 +75,10 @@ func fakeCrap(args []string, project, flag string, want ...string) int {
 	}
 	if _, err := os.Stat(args[i+1]); flag == "--coverage-profile" && err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		return 3
+	}
+	if b, _ := os.ReadFile(args[i+1]); flag == "--coverage-profile" && (filepath.Dir(args[i+1]) != cwd || !bytes.HasPrefix(b, []byte("mode: "))) {
+		fmt.Fprintf(os.Stderr, "fake: profile %s not a coverage profile in %s, the module go-crap would take from it\n", args[i+1], cwd)
 		return 3
 	}
 	for _, w := range want {
@@ -218,6 +222,29 @@ func TestCrapGoFailsClosed(t *testing.T) {
 			runCrap(t, root, append(ownReport(t, env, c.report), c.env...), 2, []string{c.want}, args...)
 		})
 	}
+}
+
+// The profile go-crap reads is a copy in the module's directory (fakeCrap checks that), removed after a run that
+// passes and after one that fails; a module the copy cannot be written to fails closed.
+func TestCrapGoProfileCopy(t *testing.T) {
+	t.Parallel()
+	root, report, env := crapFake(t)
+	writeLines(t, report, "", `{"entries":[]}`)
+	args := []string{"go", "<root>", "<root>/.cache/coverage/unit.out", "./..."}
+	module := filepath.Join(root, "apps/api")
+	runCrap(t, root, env, 0, nil, args...)
+	runCrap(t, root, append(slices.Clone(env), "FAKE_EXIT=1"), 2, []string{"go-crap failed"}, args...)
+	if left, _ := filepath.Glob(filepath.Join(module, ".crap-*")); left != nil {
+		t.Errorf("profile copies left in the module: %v", left)
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root writes to a read-only directory")
+	}
+	t.Cleanup(func() { _ = os.Chmod(module, 0o700) })
+	if err := os.Chmod(module, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	runCrap(t, root, env, 2, []string{"permission denied"}, args...)
 }
 
 func TestCrapWeb(t *testing.T) {

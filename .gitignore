@@ -9,6 +9,8 @@ coverage/
 *.log
 .DS_Store
 .cache/
+# The coverage profile copy harness crap hands go-crap for the length of a run (apps/api/tools/harness/crap.go).
+.crap-*.out
 # Stryker (make mutation): its sandbox and the json report harness mutation moves to .cache/mutation/.
 .stryker-tmp/
 reports/mutation/
