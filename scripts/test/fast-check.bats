@@ -59,6 +59,13 @@ web_sandbox() {
   has 'remediation:'
 }
 
+# binary <sh>: a stand-in .bin/harness in the sandbox. sandbox() hardlinks executables, and the cksum guard in
+# helpers.bash does not cover .bin/, so the old name is removed first and the real binary is never written through.
+binary() {
+  rm -f "$SANDBOX/.bin/harness"
+  printf '#!/bin/sh\n%s\n' "$1" >"$SANDBOX/.bin/harness" && chmod +x "$SANDBOX/.bin/harness"
+}
+
 @test "checks an edited Markdown file's links through .bin/harness, with the remediation, or a rebuild hint" {
   sandbox .claude/hooks/fast-check.sh scripts/harness/run.sh scripts/harness/timing.sh scripts/tool-versions.env \
     scripts/harness/hook-bootstrap.sh docs/harness/rules.md .bin/harness
@@ -69,8 +76,7 @@ web_sandbox() {
   run -2 "$SANDBOX/.claude/hooks/fast-check.sh" docs/a.md
   has 'docs/a.md: broken link (gone.md): docs/gone.md does not exist [docs-links-resolve]'
   has 'remediation:'
-  rm "$SANDBOX/.bin/harness" # a hardlink to the real binary: replaced, never written through
-  printf '#!/bin/sh\nexit 64\n' >"$SANDBOX/.bin/harness" && chmod +x "$SANDBOX/.bin/harness"
+  binary 'exit 64'
   run -2 "$SANDBOX/.claude/hooks/fast-check.sh" docs/a.md
   has 'fast-check: blocked: .bin/harness is out of date or failed (exit 64); rebuild it with `make .bin/harness`'
   lacks 'remediation:'
@@ -82,11 +88,20 @@ web_sandbox() {
   mkdir -p "$SANDBOX/apps/api/db/migrations" "$SANDBOX/.bin"
   echo 'SELECT 1;' >"$SANDBOX/apps/api/db/migrations/1_a.sql"
   migration() { run -2 "$SANDBOX/.claude/hooks/fast-check.sh" apps/api/db/migrations/1_a.sql; }
-  binary() { printf '#!/bin/sh\n%s\n' "$1" >"$SANDBOX/.bin/harness" && chmod +x "$SANDBOX/.bin/harness"; }
+  stdout() { # all on stderr, which Claude Code feeds back to the agent
+    run -2 bash -c '"$1" "$2" 2>/dev/null' _ "$SANDBOX/.claude/hooks/fast-check.sh" apps/api/db/migrations/1_a.sql
+    [ -z "$output" ]
+  }
   migration # no binary: exit 127, only reachable with a file argument (the hook JSON needs the binary)
   has 'fast-check: blocked: .bin/harness is out of date or failed (exit 127); rebuild it with `make .bin/harness`'
   lacks '✗ sensor'           # run.sh's box for a binary that is not there says nothing more
   lacks 'atlas migrate hash' # blocked at the first sensor
+  stdout
+  binary 'exit 0'
+  chmod -x "$SANDBOX/.bin/harness" # not the hardlink: binary replaced it
+  migration
+  has 'Permission denied' # the only clue: the rebuild hint alone does not restore the mode
+  has 'out of date or failed (exit 126)'
   binary 'exit 64'
   migration
   has 'out of date or failed (exit 64)' # a usage error is no finding: run.sh's box is dropped
@@ -100,18 +115,24 @@ web_sandbox() {
   has 'fatal: bad object main'
   has 'out of date or failed (exit 2)'
   lacks 'remediation:' # it says to revert the edit, which is not what is wrong
-  run -2 bash -c '"$1" "$2" 2>/dev/null' _ "$SANDBOX/.claude/hooks/fast-check.sh" apps/api/db/migrations/1_a.sql
-  [ -z "$output" ] # all on stderr, which Claude Code feeds back to the agent
+  lacks 'rule:        '
+  lacks 'docs/harness/rules.md#'
+  stdout
   binary 'echo "apps/api/db/migrations/1_a.sql: migration on main was modified [db-append-only-migrations]"; exit 1'
   migration
   has 'was modified [db-append-only-migrations]'
   lacks 'rebuild it'
   lacks 'atlas migrate hash'
+  stdout
   binary 'exit 0'
   fake atlas ATLAS
   mv "$BATS_TEST_TMPDIR/bin/atlas" "$SANDBOX/.bin/" # first on the hook's PATH
   migration
   has 'fast-check: squawk is missing from .bin: run `make setup`.'
+  rm "$SANDBOX/scripts/harness/run.sh" # a hardlink: removed, never changed
+  migration
+  has 'scripts/harness/run.sh cannot run (exit 127)'
+  lacks 'rebuild it' # rebuilding the binary would not bring run.sh back
 }
 
 # Sandboxed Swift tools on a Mac: fakes in the sandbox's .bin, which the hook puts first on PATH and tests for.

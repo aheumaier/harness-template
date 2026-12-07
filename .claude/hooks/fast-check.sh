@@ -41,24 +41,23 @@ file="${file#"$ROOT"/}"
 [[ "$file" != /* && -f "$file" ]] || exit 0 # outside the repo, or deleted
 
 check() { "$@" || exit 2; } # run.sh already printed the details to stderr
-# A sensor in .bin/harness. The binary may be missing (exit 127: only with a file argument, which skips the check
-# above), unable to run (126) or older than this hook (ADR 0045). Any exit but 0 or a finding's 1 is no finding,
-# so run.sh's rule and remediation (revert the edit) are dropped: hook-bootstrap.sh's harness_stale prints the rest
-# of run.sh's output, or none for a usage error, and says how to rebuild the binary; 126 and 127 add nothing to it.
+# A sensor in .bin/harness. Exit 0: clean. 1: a finding; run.sh printed it with the rule's remediation.
+# Anything else is no finding: the binary is missing (127, only reachable with a file argument, which skips the
+# check above), cannot run (126), is older than this hook (64 or its usage text, ADR 0045) or failed. run.sh's
+# rule, remediation and docs lines would then point at the edit, so they are dropped; harness_stale prints the rest
+# (nothing for a missing binary) and the rebuild hint. Without run.sh's box, run.sh itself did not run.
 harness_check() { # <sensor> <rules> <subcommand>
   local rc=0 out
   out="$($RUN "$1" "$2" -- .bin/harness "$3" . 2>&1)" || rc=$?
-  case $rc in
-    0 | 1) [[ -z "$out" ]] || printf '%s\n' "$out" >&2 ;;
-    126 | 127)
-      bootstrap
-      harness_stale fast-check "$rc" "" >&2
-      ;;
-    *)
-      bootstrap
-      harness_stale fast-check "$rc" "$(grep -Ev '^(rule|remediation|docs): ' <<<"$out")" >&2
-      ;;
-  esac
+  if ((rc <= 1)); then
+    [[ -z "$out" ]] || printf '%s\n' "$out" >&2
+  elif [[ $'\n'"$out" != *$'\n''✗ sensor '* ]]; then
+    fail "$RUN cannot run (exit $rc): $out; restore it from git"
+  else
+    [[ $rc != 127 || -e .bin/harness ]] || out=""
+    bootstrap
+    harness_stale fast-check "$rc" "$(grep -Ev '^(rule|remediation|docs): ' <<<"$out")" >&2
+  fi
   ((rc == 0)) || exit 2
 }
 
