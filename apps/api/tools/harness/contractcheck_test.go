@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -286,14 +285,39 @@ func TestContractCheckRoots(t *testing.T) {
 	}
 }
 
+// TestContractCheckRealOasdiff runs the bats file's three verdicts against the pinned oasdiff (.bin/oasdiff), not the
+// fake, as the bats file did: the exit codes contract-check judges by come from the real tool.
+func TestContractCheckRealOasdiff(t *testing.T) {
+	t.Parallel()
+	path := "PATH=" + onlyOnPath(t, "git", filepath.Join(repoRoot(t), ".bin", "oasdiff"))
+	for name, c := range map[string]struct {
+		spec []string
+		env  []string
+		code int
+		want []string
+	}{
+		"passes an additive change": {spec: contractCheckSpec("/a", "/b", "/c")},
+		"fails a removed path": {spec: contractCheckSpec("/a"), code: 1,
+			want: []string{"[api-path-removed-without-deprecation]", "[api-no-breaking-change] api/openapi.yaml breaks clients compared to main"}},
+		"exits 2 when oasdiff cannot load the spec, even with the human label": {
+			spec: []string{"openapi: 3.0.3", `info: { title: t, version: "1" }`, "paths: 7"}, env: []string{"BREAKING_CHANGE_APPROVED=1"}, code: 2,
+			want: []string{"[api-no-breaking-change] cannot compare api/openapi.yaml with main", "oasdiff exit 102"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir, spec := contractCheckRepo(t, contractCheckLayout(""))
+			writeLines(t, dir, spec, c.spec...)
+			if out := wantRun(t, append([]string{path, "BASE_REF=main"}, c.env...), c.code, c.want, "contract-check", dir); strings.Contains(out, "approved by a human") {
+				t.Errorf("approved what it could not judge:\n%s", out)
+			}
+		})
+	}
+}
+
 // TestContractCheckFailsClosed covers the branches the bats file did not reach: each exits 2 (64 for usage),
 // even with the human label, and never runs oasdiff on a spec it could not check.
 func TestContractCheckFailsClosed(t *testing.T) {
 	t.Parallel()
-	gitPath, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for name, c := range map[string]struct {
 		prepare func(t *testing.T, dir, spec string)
 		env     []string
@@ -308,7 +332,12 @@ func TestContractCheckFailsClosed(t *testing.T) {
 			want: []string{"harness spec-refs: open ", "[api-no-breaking-change] cannot check the $refs of api/openapi.yaml (above).\n"}},
 		"a spec that is not YAML": {prepare: func(t *testing.T, dir, spec string) { t.Helper(); writeLines(t, dir, spec, "paths: [unclosed") },
 			want: []string{"harness spec-refs: api/openapi.yaml: yaml: ", "[api-no-breaking-change] cannot check the $refs of api/openapi.yaml (above).\n"}},
-		"no oasdiff": {env: []string{"PATH=" + filepath.Dir(gitPath)}, ran: true,
+		// The script read any failure of `git cat-file -e` as a spec the base does not have, and passed.
+		"git cannot list the base": {prepare: func(t *testing.T, dir, _ string) { t.Helper(); dropObject(t, dir, "main^{tree}") },
+			want: []string{"harness contract-check: git ls-tree: exit status 128"}},
+		"git cannot read the base spec": {prepare: func(t *testing.T, dir, spec string) { t.Helper(); dropObject(t, dir, "main:"+spec) },
+			want: []string{"harness contract-check: git show: exit status 128"}},
+		"no oasdiff": {env: []string{"PATH=" + onlyOnPath(t, "git")}, ran: true,
 			want: []string{`harness contract-check: exec: "oasdiff": executable file not found in $PATH`, "oasdiff exit 127 (above)"}},
 		"oasdiff exit 255": {env: []string{"FAKE_OASDIFF_EXIT=-1"}, ran: true, want: []string{"oasdiff exit 255 (above)"}},
 		"no temporary directory": {env: []string{"TMPDIR=/nonexistent/contract-check"},

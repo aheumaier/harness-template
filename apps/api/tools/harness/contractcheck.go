@@ -9,7 +9,8 @@ package main
 // HARNESS_ROOT when set (CI runs the base branch's binary on the PR head), else from <root>. Exit 0 when the spec
 // is new at the base or changes compatibly; 1 when it breaks clients (oasdiff exit 1) or has an external `$ref`
 // (oasdiff would follow it, and a change in that file would not count as a spec change in contract-gate.yml);
-// 2 when the base cannot be found or oasdiff cannot compare the two (any other exit, e.g. 102: cannot load).
+// 2 when the base cannot be found, git cannot read the base's spec, or oasdiff cannot compare the two (any other
+// exit, e.g. 102: cannot load).
 // BREAKING_CHANGE_APPROVED=1 (CI: the breaking-change-approved PR label, set by a human) still prints oasdiff's
 // findings but exits 0. A break also names CONTRACT_CONSUMERS, the repos that vendor this contract, which the
 // approval must cover (ADR 0037). oasdiff's own output goes to stdout and stderr as it prints it, the verdict
@@ -60,9 +61,14 @@ func contractCheck(w world, own, root string) int {
 	if code, ok := contractCheckRefs(w, spec); !ok {
 		return code
 	}
-	// Fails open, as the script did: any failure here (no such path at the base, or git's own) reads as no base
-	// contract yet, so nothing can break.
-	if w.command("git", "-C", root, "cat-file", "-e", base+":"+spec).Run() != nil {
+	// A spec the base does not have is new, so nothing can break. The script read any failure of `git cat-file -e`
+	// as that; a git error here fails closed instead (contract-gate.yml fetches both sides in full).
+	listed, err := w.git(root, "ls-tree", "--name-only", base, "--", spec)
+	if err != nil {
+		fmt.Fprintf(w.stderr, "harness contract-check: %v\n", err)
+		return 2
+	}
+	if len(listed) == 0 {
 		return 0
 	}
 	status, err := contractCheckOasdiff(w, root, base, spec)
@@ -76,11 +82,10 @@ func contractCheck(w world, own, root string) int {
 // contractCheckBase is BASE_REF (default: origin/main, else main) and the merge base of root's HEAD with it; when
 // there is none it prints why and reports false.
 func contractCheckBase(w world, root string) (ref, base string, ok bool) {
-	ref = w.getenv("BASE_REF")
-	if ref == "" {
-		ref = w.defaultRef(root)
+	ref, err := w.baseRef(root, w.getenv("BASE_REF"))
+	if err == nil {
+		base, err = w.mergeBase(root, ref)
 	}
-	base, err := w.mergeBase(root, ref)
 	if err != nil {
 		fmt.Fprintln(w.stderr, err)
 		fmt.Fprintln(w.stderr, "contract-check: could not find the merge base with BASE_REF (reason above)")
@@ -93,12 +98,13 @@ func contractCheckBase(w world, root string) (ref, base string, ok bool) {
 // (URL or path) from the PR's spec. It prints the findings and reports false with the exit code when there is
 // any (1) or the spec cannot be read (2).
 func contractCheckRefs(w world, spec string) (int, bool) {
-	switch bad, err := specRefs(w, []string{spec}); {
-	case err != nil:
+	bad, err := specRefs(w, []string{spec})
+	if err != nil { // ifs, not a switch: go test -cover counts no block for a case line, so mutation-gate could not see its test
 		fmt.Fprintf(w.stderr, "harness spec-refs: %v\n", err)
 		fmt.Fprintf(w.stderr, "[api-no-breaking-change] cannot check the $refs of %s (above).\n", spec)
 		return 2, false
-	case bad:
+	}
+	if bad {
 		fmt.Fprintf(w.stderr, "[api-no-breaking-change] %s has an external $ref (above): keep the contract in one file, refs as '#/...'.\n", spec)
 		return 1, false
 	}
@@ -141,16 +147,18 @@ func contractCheckOasdiff(w world, root, base, spec string) (int, error) {
 		return 0, err
 	}
 	defer os.Remove(f.Name())
-	if err := errors.Join(f.Close(), os.WriteFile(f.Name(), text, 0o600)); err != nil {
+	_, err = f.Write(text)
+	if err := errors.Join(err, f.Close()); err != nil {
 		return 0, err
 	}
 	cmd := w.command("oasdiff", "breaking", f.Name(), spec, "--fail-on", "ERR", "--format", "text")
 	cmd.Stdout, cmd.Stderr = w.stdout, w.stderr
 	var exit *exec.ExitError
-	switch err = cmd.Run(); {
-	case err == nil:
+	err = cmd.Run()
+	if err == nil { // an if, not a case: see contractCheckRefs
 		return 0, nil
-	case errors.As(err, &exit):
+	}
+	if errors.As(err, &exit) {
 		return exit.ExitCode(), nil
 	}
 	fmt.Fprintf(w.stderr, "harness contract-check: %v\n", err)

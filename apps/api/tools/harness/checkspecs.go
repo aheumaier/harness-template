@@ -35,7 +35,7 @@ const (
 )
 
 var (
-	checkSpecsNameRE    = regexp.MustCompile(`^([0-9]{3,})-[a-z0-9]+(-[a-z0-9]+)*$`)
+	checkSpecsNameRE    = regexp.MustCompile(`^([0-9]{3,})-[a-z0-9]+(-[a-z0-9]+)*$`) // specDirRE's directory name
 	checkSpecsOpenRE    = regexp.MustCompile(`\[NEEDS CLARIFICATION:|: NEEDS CLARIFICATION[[:space:]]*$`)
 	checkSpecsOpenAPIRE = regexp.MustCompile(`^(openapi:|[[:space:]]*"openapi"[[:space:]]*:)`)
 	checkSpecsFeatRE    = regexp.MustCompile(`^feat(\([^)]*\))?!?:`)
@@ -77,14 +77,16 @@ func checkSpecsStructure(w world, root, spec string) bool {
 	bad, seen := false, map[string]bool{}
 	for _, e := range entries {
 		d := "specs/" + e.Name()
-		switch {
-		case strings.HasPrefix(e.Name(), ".") || !checkSpecsIs(root, d, fs.FileInfo.IsDir):
-		case e.Type()&fs.ModeSymlink != 0: // CI reads an untrusted tree: never follow a link out of it
+		// Ifs, not a switch: go test -cover counts no block for a case line, so mutation-gate could not see its test.
+		if strings.HasPrefix(e.Name(), ".") || !checkSpecsIs(root, d, fs.FileInfo.IsDir) {
+			continue
+		}
+		if e.Type()&fs.ModeSymlink != 0 { // CI reads an untrusted tree: never follow a link out of it
 			fmt.Fprintf(w.stdout, "%s: is a symlink, not a directory [%s]\n", d, checkSpecsStructureRule)
 			bad = true
-		default:
-			bad = checkSpecsDir(w, root, d, spec, seen) || bad
+			continue
 		}
+		bad = checkSpecsDir(w, root, d, spec, seen) || bad
 	}
 	return bad
 }
@@ -163,20 +165,23 @@ func checkSpecsOpenAPI(w world, root, d, spec string) bool {
 // and goes on (the script's `|| true`).
 func checkSpecsGrep(w world, root, d, skipDir string, globs []string, fn func(f string, lines []string)) {
 	_ = filepath.WalkDir(filepath.Join(root, d), func(p string, e fs.DirEntry, err error) error {
-		switch {
-		case err != nil:
+		if err != nil { // ifs, not a switch: see checkSpecsStructure
 			fmt.Fprintf(w.stderr, "harness check-specs: %v\n", err)
-		case e.IsDir() && e.Name() == skipDir:
-			return filepath.SkipDir
-		case e.Type().IsRegular() && slices.ContainsFunc(globs, func(g string) bool { ok, _ := path.Match(g, e.Name()); return ok }):
-			b, err := os.ReadFile(p)
-			if err != nil {
-				fmt.Fprintf(w.stderr, "harness check-specs: %v\n", err)
-				return nil
-			}
-			rel, _ := filepath.Rel(root, p) // p is under root
-			fn(filepath.ToSlash(rel), strings.Split(string(b), "\n"))
+			return nil
 		}
+		if e.IsDir() && e.Name() == skipDir {
+			return filepath.SkipDir
+		}
+		if !e.Type().IsRegular() || !slices.ContainsFunc(globs, func(g string) bool { ok, _ := path.Match(g, e.Name()); return ok }) {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			fmt.Fprintf(w.stderr, "harness check-specs: %v\n", err)
+			return nil
+		}
+		rel, _ := filepath.Rel(root, p) // p is under root
+		fn(filepath.ToSlash(rel), splitLines(b))
 		return nil
 	})
 }

@@ -171,6 +171,31 @@ func TestCheckSpecs(t *testing.T) {
 	}
 }
 
+// dropObject removes the loose object rev names from the repository dir, so git fails to read it.
+func dropObject(t *testing.T, dir, rev string) {
+	t.Helper()
+	code, sha := execIn(t, dir, nil, "git", "rev-parse", rev)
+	if code != 0 {
+		t.Fatalf("git rev-parse %s: %s", rev, sha)
+	}
+	sha = strings.TrimSpace(sha)
+	if err := os.Remove(filepath.Join(dir, ".git/objects", sha[:2], sha[2:])); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// checkSpecsLock takes away all access to the sandbox path p. Root reads it anyway, so the test is skipped there.
+func checkSpecsLock(t *testing.T, dir, p string) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a path without permissions")
+	}
+	if err := os.Chmod(filepath.Join(dir, p), 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(dir, p), 0o755) }) // else t.TempDir cannot remove a directory
+}
+
 // checkSpecsLink makes the symlink link to target, its directory first.
 func checkSpecsLink(t *testing.T, target, link string) {
 	t.Helper()
@@ -189,6 +214,7 @@ func TestCheckSpecsHarnessRoot(t *testing.T) {
 	tests := []struct {
 		name   string
 		layout []string
+		pr     []string // more lines for the PR head's protected-paths.txt
 		steps  []checkSpecsStep
 	}{
 		// bats: "reads the tree in HARNESS_ROOT, not the script's own checkout"
@@ -196,12 +222,14 @@ func TestCheckSpecsHarnessRoot(t *testing.T) {
 			steps: []checkSpecsStep{{code: 1, out: []string{checkSpecsFeatLine}}}},
 		{name: "reads layout.env from <root>, not from HARNESS_ROOT", layout: withLayout("PRODUCT_GLOBS", "services/*"),
 			steps: []checkSpecsStep{{}}},
+		{name: "reads protected-paths.txt from <root>, not from HARNESS_ROOT", layout: templateLayout, pr: []string{"apps/web/* config"},
+			steps: []checkSpecsStep{{code: 1, out: []string{checkSpecsFeatLine}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			pr := checkSpecsRepo(t)
-			checkSpecsCommit("feat(web): add banner", checkSpecsAdd("apps/web/y", "y"))(t, pr)
+			checkSpecsCommit("feat(web): add banner", checkSpecsAdd("apps/web/y", "y"), checkSpecsAdd(protectedPathsFile, tt.pr...))(t, pr)
 			own := t.TempDir() // no git and a bad spec dir: neither may be read
 			writeLines(t, own, layoutFile, tt.layout...)
 			writeLines(t, own, protectedPathsFile, checkSpecsProtected...)
@@ -236,11 +264,15 @@ func TestCheckSpecsGrep(t *testing.T) {
 	checkSpecsLink(t, outside, filepath.Join(dir, "specs/001-a/linkdir"))
 	checkSpecsLink(t, filepath.Join(outside, "x.md"), filepath.Join(dir, "specs/008-z/spec.md")) // -f follows links
 	writeLines(t, dir, "specs/010-d/spec.md/x", "x")                                             // -f: a directory is no spec.md
+	writeLines(t, dir, "specs/011-a_b/spec.md", "# Spec")                                        // the name is anchored at its end
+	writeLines(t, dir, "specs/x012-a/spec.md", "# Spec")                                         // and at its start
 	checkSpecsRun(t, dir, "", []checkSpecsStep{{code: 1, out: []string{
 		"specs/001-a/.notes/x.md:1" + checkSpecsOpenMsg,
 		"specs/001-a/spec.md:3" + checkSpecsOpenMsg,
 		"specs/001-a/checklists/api.json: is an OpenAPI document: change api/openapi.yaml instead and describe the change here [specs-structure]",
 		"specs/010-d: no spec.md [specs-structure]",
+		"specs/011-a_b: name is not NNN-kebab-slug (create it with /speckit-specify) [specs-structure]",
+		"specs/x012-a: name is not NNN-kebab-slug (create it with /speckit-specify) [specs-structure]",
 	}}})
 }
 
@@ -263,6 +295,10 @@ func TestCheckSpecsFeat(t *testing.T) {
 			{do: checkSpecsCommit("docs(specs): x", checkSpecsAdd("specs/009-x/spec.md", "# Spec"))},
 			{do: checkSpecsCommit("\tfeat(web): more", checkSpecsAdd("apps/web/z", "z")), env: []string{"BASE_REF=HEAD~1"}, code: 1, out: []string{checkSpecsFeatLine}},
 		}},
+		{name: "NO_SPEC_NEEDED skips the feature rule only", steps: []checkSpecsStep{
+			{do: checkSpecsCommit("feat(web): banner", checkSpecsAdd("apps/web/y", "y"), checkSpecsAdd("specs/Bad/spec.md", "# Spec")),
+				env: []string{"NO_SPEC_NEEDED=1"}, code: 1, out: []string{"specs/Bad: name is not NNN-kebab-slug (create it with /speckit-specify) [specs-structure]"}},
+		}},
 		// An evil merge: the merge commit itself changes product code, so only --no-merges keeps it out.
 		{name: "a feat merge commit is not read", steps: []checkSpecsStep{{do: func(t *testing.T, dir string) {
 			gitT(t, dir, "checkout", "-qb", "side", "main")
@@ -284,15 +320,8 @@ func TestCheckSpecsFeat(t *testing.T) {
 // TestCheckSpecsFails: each branch that fails closed (exit 2), and the two the script failed open on.
 func TestCheckSpecsFails(t *testing.T) {
 	t.Parallel()
-	drop := func(rev string) func(*testing.T, string) { // removes the loose object rev names
-		return func(t *testing.T, dir string) {
-			t.Helper()
-			_, sha := execIn(t, dir, nil, "git", "rev-parse", rev)
-			sha = strings.TrimSpace(sha)
-			if err := os.Remove(filepath.Join(dir, ".git/objects", sha[:2], sha[2:])); err != nil {
-				t.Fatal(err)
-			}
-		}
+	drop := func(rev string) func(*testing.T, string) {
+		return func(t *testing.T, dir string) { t.Helper(); dropObject(t, dir, rev) }
 	}
 	fix := checkSpecsCommit("fix(web): banner", checkSpecsAdd("apps/web/y", "y"))
 	tests := []struct {
@@ -338,14 +367,18 @@ func TestCheckSpecsFails(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, code: 1, out: []string{checkSpecsFeatLine}, errs: "harness check-specs: open "}}},
-		// Fail open, as grep -r with `|| true`: a file it cannot read is reported on stderr and skipped.
+		// Fail open, as grep -r with `|| true`: a file or directory it cannot read is reported on stderr and skipped.
 		{name: "an unreadable spec file", steps: []checkSpecsStep{{do: func(t *testing.T, dir string) {
 			add(t, dir, "specs/002-x/spec.md", "[NEEDS CLARIFICATION: x]")
 			add(t, dir, "specs/002-x/plan.md", "[NEEDS CLARIFICATION: y]")
-			if err := os.Chmod(filepath.Join(dir, "specs/002-x/spec.md"), 0); err != nil {
-				t.Fatal(err)
-			}
-		}, code: 1, out: []string{"specs/002-x/plan.md:1" + checkSpecsOpenMsg}, errs: "permission denied"}}},
+			checkSpecsLock(t, dir, "specs/002-x/spec.md")
+		}, code: 1, out: []string{"specs/002-x/plan.md:1" + checkSpecsOpenMsg}, errs: "spec.md: permission denied"}}},
+		{name: "an unreadable spec directory", steps: []checkSpecsStep{{do: func(t *testing.T, dir string) {
+			add(t, dir, "specs/002-x/spec.md", "# Spec")
+			add(t, dir, "specs/002-x/notes/n.md", "[NEEDS CLARIFICATION: x]")
+			add(t, dir, "specs/002-x/plan.md", "[NEEDS CLARIFICATION: y]")
+			checkSpecsLock(t, dir, "specs/002-x/notes")
+		}, code: 1, out: []string{"specs/002-x/plan.md:1" + checkSpecsOpenMsg}, errs: "notes: permission denied"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
