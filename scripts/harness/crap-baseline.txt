@@ -3,9 +3,11 @@
 # brace), its score then, its file below API_DIR/tools/harness, its name. make crap-harness lets a listed function keep
 # its score (as printed, two decimals), never raise it; editing it changes the hash, so it must then score 10 or less.
 # The hash and the name must both match, and a row allows one function; the file column is for readers. Measured on
-# macOS with the functions' source as at commit 22e7439, and coverage.go's as at ad17274 (ported to Go while this gate was in
-# review, 2026-12-07). A row no function matches fails: delete it. Never add a
+# macOS with the functions' source as at commit 22e7439, and those #23 and #24 ported or changed as at 48b363a (merged
+# while this gate was in review, 2026-12-07). A row no function matches fails: delete it. Never add a
 # row (rule: code-crap).
+df9b16fb6d75	10.24	affected.go	goPackages
+1234b8b036d8	13.00	affected.go	webWorkspaces
 07004f7bbf44	16.00	agentcases.go	*agentCase.set
 c54e52b4b067	13.13	agentevals.go	*evalRow.add
 d0f36ee17e35	11.35	agentevals.go	evalAgent
@@ -36,6 +38,7 @@ e66dacfba05d	14.00	diff.go	parseDiff
 eb4225ff1d8c	19.03	fixtureclaims.go	*claimChecker.claim
 6c0fe27136b2	15.15	fixtureclaims.go	fixtureClaims
 07867136def9	11.24	fixtureclaims.go	fixtureRules
+fc24439099fc	12.12	gencheck.go	genCheck
 8fa434603448	13.02	guardbash.go	*guard.check
 ee1a50cb9037	11.07	guardbash.go	*guard.command
 1b2a18159699	27.27	guardbash.go	*guard.gitPush
@@ -43,7 +46,7 @@ ee1a50cb9037	11.07	guardbash.go	*guard.command
 a7f894fef440	26.51	integritycheck.go	integrityCheck
 1c64c7a39451	14.11	integritycheck.go	modeChanges
 cb2884eb0c4a	13.43	layout.go	layout.hiddenGroups
-19df29573350	32.20	layout.go	layout.problems
+6ec20521f807	32.20	layout.go	layout.problems
 9d9f13fc64b2	19.71	layout.go	layout.unprotectedHarness
 16dc69e1e942	13.00	layout.go	parseLayout
 bb1731bfb0a3	13.00	layout.go	upstreamEntryProblem
