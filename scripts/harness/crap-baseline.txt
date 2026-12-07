@@ -3,7 +3,8 @@
 # brace), its score then, its file below API_DIR/tools/harness, its name. make crap-harness lets a listed function keep
 # its score (as printed, two decimals), never raise it; editing it changes the hash, so it must then score 10 or less.
 # The hash and the name must both match, and a row allows one function; the file column is for readers. Measured on
-# macOS with the functions' source as at commit 22e7439. A row no function matches fails: delete it. Never add a
+# macOS with the functions' source as at commit 22e7439, and coverage.go's as at ad17274 (ported to Go while this gate was in
+# review, 2026-12-07). A row no function matches fails: delete it. Never add a
 # row (rule: code-crap).
 07004f7bbf44	16.00	agentcases.go	*agentCase.set
 c54e52b4b067	13.13	agentevals.go	*evalRow.add
@@ -20,6 +21,14 @@ ae8e8dc8346d	11.56	approvedcheck.go	approvedCheck
 fcc5b6fbdf43	10.66	approvedcheck.go	jsonKeys
 45c904da6aa6	24.01	assumptions.go	assumptions
 fdf4a7869039	16.22	checklinks.go	*linkChecker.file
+6dcac468d311	15.64	coverage.go	coverageCollect
+42f7ef56e403	10.06	coverage.go	coverageGo
+43ef875208fa	15.01	coverage.go	coverageGoRows
+6950ce5bffe8	12.00	coverage.go	coverageReport
+7e32165bb18d	12.20	coverage.go	coverageRows
+fea44be3c45a	11.23	coverage.go	coverageScripts
+2775ca2bff2e	23.02	coverage.go	coverageTable
+b0b922ed5c53	11.00	coverage.go	coverageWorkspace
 63ab5d6cbdc5	12.03	crap.go	crapGoFiles
 80127eca95f0	16.05	crap.go	crapUnscored
 ed6f64852033	23.03	crap.go	crapWorkspace

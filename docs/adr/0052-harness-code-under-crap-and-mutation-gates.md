@@ -85,7 +85,8 @@ TD-204.
   CRAP ≤ 10. The shell-to-Go port (ADR 0045) writes its new
   functions under the limit from the start.
 - The baseline is debt with a count: 81 rows on 2026-12-06, 79 on 2026-12-07 after the mutation change paid off
-  `mutablePkg` and `runGremlins`. Paying one off is deleting its row in the change
+  `mutablePkg` and `runGremlins`, then 87 the same day: 8 functions of `coverage.go`, ported to Go (#23) while
+  this gate was in review, were added as they merged. Paying one off is deleting its row in the change
   that brings the function to 10 or less.
 - Coverage on Linux CI can differ from macOS where a function branches on `runtime.GOOS`, both ways: a baselined
   function could score above its row there, or at 10 or less, which leaves its row stale. CI proves it; the fix
