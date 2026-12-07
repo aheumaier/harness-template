@@ -87,7 +87,9 @@ func TestMain(m *testing.M) {
 }
 
 // repoRoot is the repository the tests run in: the nearest directory above the package that holds
-// layout.env, wherever API_DIR puts this tool (README "(b) Brownfield project" step 2).
+// layout.env, wherever API_DIR puts this tool (README "(b) Brownfield project" step 2), else HARNESS_TEST_REPO:
+// gremlins runs these tests in a copy of the module outside the repository (runGremlins). Only else, so a value
+// left in a shell does not point the tests in the repository at another one.
 func repoRoot(t *testing.T) string {
 	t.Helper()
 	dir, err := os.Getwd()
@@ -100,6 +102,9 @@ func repoRoot(t *testing.T) string {
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
+			if repo := os.Getenv("HARNESS_TEST_REPO"); repo != "" {
+				return repo
+			}
 			t.Fatalf("no %s above the test's directory", layoutFile)
 		}
 		dir = parent

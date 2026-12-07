@@ -38,9 +38,7 @@ cb2884eb0c4a	13.43	layout.go	layout.hiddenGroups
 9d9f13fc64b2	19.71	layout.go	layout.unprotectedHarness
 16dc69e1e942	13.00	layout.go	parseLayout
 bb1731bfb0a3	13.00	layout.go	upstreamEntryProblem
-2f25c7ca9acd	11.00	mutation.go	mutablePkg
 4da04401620d	20.00	mutation.go	mutation
-e618162a38e7	16.93	mutation.go	runGremlins
 02eb3e9e00e4	11.35	mutation.go	selectMutable
 ec6a0f8b6019	13.94	mutationgate.go	addedLines
 72610bf22028	35.73	mutationgate.go	mutationGate

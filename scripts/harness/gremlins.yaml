@@ -1,5 +1,5 @@
 # Harness file (protected): what make mutation (docs/adr/0023-mutation-testing-is-a-drift-report.md) and make mutation-gate
-# (docs/adr/0051-crap-and-mutation-gates.md) measure in apps/api.
+# (docs/adr/0051-crap-and-mutation-gates.md) measure in apps/api and apps/api/tools/harness (docs/adr/0052-harness-code-under-crap-and-mutation-gates.md).
 # harness mutation (apps/api/tools/harness/mutation.go) passes it with --config, so gremlins reads no other config file, and unsets every
 # GREMLINS_* variable, which would override it. Every key gremlins v0.6.0 reads is set; the mutants are its
 # defaults, made explicit.

@@ -44,7 +44,7 @@ func mainHash(t *testing.T, root string, line int) string {
 
 func TestCrapGoHarness(t *testing.T) {
 	t.Parallel()
-	root, _, env := crapHarnessFake(t)
+	root, report, env := crapHarnessFake(t)
 	out := runCrap(t, root, env, 1, []string{
 		"apps/api/tools/harness/main.go:5: Rose has CRAP 15.01 (complexity 4, coverage 10%, at most 15): split",
 		"apps/api/tools/harness/main.go:7: New has CRAP 11.00 (complexity 4, coverage 10%, at most 10): split",
@@ -60,6 +60,15 @@ func TestCrapGoHarness(t *testing.T) {
 		"main.go:3: Kept has CRAP 20.50 (complexity 4, coverage 10%, at most 10)",
 		"crap-baseline.txt:3: Kept (main.go) no longer matches",
 	}, "go", "--harness", "<root>", "<root>/.cache/coverage/harness.out", "./...")
+
+	// A baselined function brought to exactly 10, unchanged, passes the limit, so its row is stale.
+	writeLines(t, root, "apps/api/tools/harness/main.go", "package main", "", "func Kept() {}", "", "func Rose() {}", "", "func New() {}")
+	writeLines(t, report, "", `{"entries":[`+goCrapEntry("main.go", "Kept", 3, 10, 4, 50)+`]}`)
+	out = runCrap(t, root, env, 1, []string{"crap-baseline.txt:3: Kept (main.go) no longer matches"},
+		"go", "--harness", "<root>", "<root>/.cache/coverage/harness.out", "./...")
+	if strings.Contains(out, "Kept has") {
+		t.Errorf("a function at exactly 10 failed the limit:\n%s", out)
+	}
 }
 
 func TestFuncHash(t *testing.T) {
@@ -89,10 +98,12 @@ func TestFuncHash(t *testing.T) {
 // Stale rows print in file order, not in the baseline map's: with six, a random order passes once in 720 runs.
 func TestCrapGoHarnessStaleOrder(t *testing.T) {
 	t.Parallel()
+	// Twenty rows: Go iterates a map of up to eight as its insertion order turned at a random start, so with six a
+	// sort that never reorders printed file order often enough for gremlins to see the mutant survive.
 	root, _, env := crapHarnessFake(t)
 	var rows, want []string
-	for i := range 6 {
-		rows = append(rows, fmt.Sprintf("0123456789a%d\t12\told.go\tGone%d", i, i))
+	for i := range 20 {
+		rows = append(rows, fmt.Sprintf("0123456789%02x\t12\told.go\tGone%d", i, i))
 		want = append(want, fmt.Sprintf("crap-baseline.txt:%d: Gone%d (old.go)", i+1, i))
 	}
 	writeLines(t, root, crapBaselineFile, rows...)

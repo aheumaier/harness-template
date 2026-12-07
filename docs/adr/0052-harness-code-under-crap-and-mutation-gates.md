@@ -1,11 +1,13 @@
-# ADR 0052: The harness's own Go code is under the CRAP gate, with a baseline (amends 0051)
+# ADR 0052: The harness's own Go code is under the CRAP and mutation gates, with a CRAP baseline (amends 0051)
 
 Status: proposed · 2026-12-06 · amends [ADR 0051](0051-crap-and-mutation-gates.md), its "the nested modules
 `tools/harness` and `tools/analyzers` are out of scope" and "Code below `tools/` is judged by neither gate"
 
 Ruled by the user on 2026-12-06: "Bring tools/harness under both gates, with a baseline". Accepted when the PR
 that adds it merges with `harness-change-approved`; withdrawn by deleting `make crap-harness` and the baseline
-together, with the notes this ADR adds to ADR 0051, its text in rules.md and tracker row TD-203.
+together, and the harness module from `goModules` (`mutation.go`) with `HARNESS_TEST_REPO` (`gremlinsCmd`,
+`repoRoot`), with the notes this ADR adds to ADR 0051, its text in rules.md and ci.md, and tracker rows TD-203 and
+TD-204.
 
 ## Context
 - **The harness is the largest Go module of the repo, and it is being rewritten.** `apps/api/tools/harness`
@@ -40,8 +42,8 @@ together, with the notes this ADR adds to ADR 0051, its text in rules.md and tra
     touches a listed function pays it off.
   - A row no function matches fails ("Delete the row"): the list only shrinks. A malformed row, a row at or
     below 10 and a repeated hash fail as well (exit 2).
-  - The harness has no generated code, so a `// Code generated … DO NOT EDIT.` header there is exit 2, not the
-    exemption it is in `API_DIR`.
+  - The harness has no generated code, so a `// Code generated … DO NOT EDIT.` header on a file that holds a
+    function above 10 is exit 2, not the exemption it is in `API_DIR`.
   - Keyed by source, not by name and line: a function that moves keeps its row, and renaming one does not
     escape the limit. No git is read, so `make check` stays offline and the result does not depend on a base
     ref.
@@ -52,10 +54,38 @@ together, with the notes this ADR adds to ADR 0051, its text in rules.md and tra
 - **Fixture**: `fixtures/harness-crap` adds an untested function of complexity 3 to the harness module (CRAP
   12, not in the baseline) and expects the finding.
 
+### Mutants: rule `test-mutants-killed`, sensor `make mutation-gate`, in `make check-all`
+- **Scope**: the harness module is a mutable Go package of its own next to `API_DIR` and the workspaces
+  (`goModules` in `mutation.go`). `make mutation-gate` judges the lines a change adds to its non-test files, and
+  the weekly `make mutation` report lists it. No baseline is needed: the gate judges only added lines, so code
+  nobody changes is never on a change.
+- **How it runs**: gremlins in the module's directory, with the protected config and `GOFLAGS=-short` as for
+  `API_DIR`, plus `HARNESS_TEST_REPO=<repository root>`. gremlins copies the module to a temporary directory and
+  runs its tests there, where no `layout.env` is above them; the tests' `repoRoot` reads the variable only then,
+  so a value left in a shell does not point the tests in the repository elsewhere.
+- **Cost**: gremlins mutates each changed Go file whole, and every covered mutant runs the module's
+  `go test -short` suite (about 20 s alone: uncached `make test-harness` wall time, 2026-12-06). Wall time of
+  `make mutation-gate`, Apple Silicon, 2 workers: one file (`crapbaseline.go`, 27 mutants) took 146 s; this
+  change's own diff (three harness files, 186 mutants) took 867 s, about 4.7 s a mutant (2026-12-07, load
+  average 11 to 15), and 940 s after the review's fixes. That is far over the gate's 60 s budget row, which warns and does not fail, and over
+  NFR-H7's 10 minutes for all of `make check-all` by itself; in CI it shares `check-all`'s 30-minute job timeout
+  with the integration and e2e tests. Product changes do not pay it. The weekly `make mutation` report pays it
+  too: it mutates every harness file changed in 7 days, whole, in a drift step capped at 20 minutes, and a week
+  of harness work can hit the cap, which drops that week's scores for `apps/api` as well. Tracked as TD-204.
+- **Blind spots**, beyond ADR 0051's: a "Code generated" header does not take a harness file out of scope (the
+  gate reads it only in `API_DIR`), and a file of a harness sub-package whose name does not end its
+  directory drops out without the notice `API_DIR` prints (today the module is one package at its root). A
+  package under `testdata/` that non-test code imports is compiled and never mutated, as in `API_DIR` (TD-208).
+- **Fixture**: none new. `fixtures/go-mutant-survives` covers the gate; a harness fixture would run gremlins on
+  the whole harness test suite in every `make harness-selftest`. `TestMutationCollectHarnessModule` checks the
+  harness module's run (its directory, its excludes, `HARNESS_TEST_REPO`).
+
 ## Consequences
-- Every new or changed harness function needs CRAP ≤ 10. The shell-to-Go port (ADR 0045) writes its new
+- Every line a harness change adds must kill its mutants, and every new or changed harness function needs
+  CRAP ≤ 10. The shell-to-Go port (ADR 0045) writes its new
   functions under the limit from the start.
-- The baseline is debt with a count: 81 rows on 2026-12-06. Paying one off is deleting its row in the change
+- The baseline is debt with a count: 81 rows on 2026-12-06, 79 on 2026-12-07 after the mutation change paid off
+  `mutablePkg` and `runGremlins`. Paying one off is deleting its row in the change
   that brings the function to 10 or less.
 - Coverage on Linux CI can differ from macOS where a function branches on `runtime.GOOS`, both ways: a baselined
   function could score above its row there, or at 10 or less, which leaves its row stale. CI proves it; the fix

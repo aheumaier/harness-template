@@ -11,8 +11,8 @@ import (
 	"strings"
 )
 
-// The mutation gate (rule test-mutants-killed, docs/adr/0051-crap-and-mutation-gates.md): no mutant may survive on a
-// line the change adds.
+// The mutation gate (rule test-mutants-killed, docs/adr/0051-crap-and-mutation-gates.md, and for the harness's own
+// module docs/adr/0052-harness-code-under-crap-and-mutation-gates.md): no mutant may survive on a line the change adds.
 //
 //	harness mutation-gate <root>                                    (make mutation-gate, in make check-all)
 //	    mutates the mutable source (mutation.go) with lines added between the merge base of HEAD and BASE_REF (env;
@@ -20,10 +20,10 @@ import (
 //	    gremlins on the whole file, Stryker on the added lines only (--mutate <file>:<first>-<last>) and
 //	    --incremental, its incremental files kept in .cache/mutation-gate/incremental/ while the workspaces and
 //	    the root's files are unchanged (strykerFingerprint). A line the change removes from the mutable source of
-//	    a package it touches (API_DIR, a workspace) excuses one added line of the same trimmed text in that
+//	    a package it touches (API_DIR, the harness module, a workspace) excuses one added line of the same trimmed text in that
 //	    package (a moved, re-indented or renamed line), which is not judged.
-//	    It fails on a mutant on an added line that survived, that no test runs (unless its Go package has no unit
-//	    tests: make check-all's integration coverage is code-crap's to judge) or that Stryker's disable comment
+//	    It fails on a mutant on an added line that survived, that no test runs (unless its Go package in API_DIR has
+//	    no unit tests: make check-all's integration coverage is code-crap's to judge) or that Stryker's disable comment
 //	    ignores, unless the line carries `reason: … (rule: test-mutants-killed)`; the reason waives every mutant
 //	    on its line. Killed, timed-out and invalid mutants pass. Untested Go packages, Go files gremlins cannot find
 //	    the tests of (gremlinsTestsOwn) and workspaces without tests are counted in a notice line.
@@ -142,7 +142,7 @@ func mutationGate(w world, root string) (bool, error) {
 
 // addedLines maps each file of sel to the lines the change adds to it, by number (from 1), with their text: the added
 // lines of changes since base (every line of an untracked file) less one for each line of the same trimmed text the
-// diff removes from the mutable source of the same package (API_DIR, a workspace), so a renamed file or one split
+// diff removes from the mutable source of the same package (API_DIR, the harness module, a workspace), so a renamed file or one split
 // in two is not new. Lines removed from tests, generated code or nested modules excuse nothing.
 func addedLines(w world, root, base string, l layout, sel []mutable) (map[string]map[int]string, error) {
 	added := map[string]map[int]string{}

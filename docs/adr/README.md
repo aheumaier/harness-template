@@ -58,4 +58,4 @@ the new ADR, and the rest of it stands. Architectural PRs link an ADR in the PR 
 | [0049](0049-user-seen-scenarios-are-traced-by-tests-that-run-the-app.md) | Scenarios a user sees are traced by tests that run the app (amends 0036, 0039) | accepted |
 | [0050](0050-the-dependency-rule-is-the-center-of-the-layer-rules.md) | The dependency rule is the center of the layer rules: a `repo` layer implements the ports `service` declares (amends 0002, 0003, 0027, 0028) | proposed |
 | [0051](0051-crap-and-mutation-gates.md) | CRAP and the mutants in a change are gates (supersedes part of 0020 and 0023) | proposed, amended by 0052 (proposed) |
-| [0052](0052-harness-code-under-crap-and-mutation-gates.md) | The harness's own Go code is under the CRAP gate, with a baseline (amends 0051) | proposed |
+| [0052](0052-harness-code-under-crap-and-mutation-gates.md) | The harness's own Go code is under the CRAP and mutation gates, with a CRAP baseline (amends 0051) | proposed |

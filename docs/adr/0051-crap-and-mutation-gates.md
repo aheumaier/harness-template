@@ -3,7 +3,7 @@
 Status: proposed · 2026-12-06 · supersedes the "no threshold anywhere" part of
 [ADR 0020](0020-test-coverage-is-a-trend.md) and the "never a gate" part of
 [ADR 0023](0023-mutation-testing-is-a-drift-report.md) · amended 2026-12-06 by
-[ADR 0052](0052-harness-code-under-crap-and-mutation-gates.md) (proposed), which brings `tools/harness` under CRAP
+[ADR 0052](0052-harness-code-under-crap-and-mutation-gates.md) (proposed), which brings `tools/harness` under CRAP and the mutation gate
 
 Part 2 of [exec plan 0007](../exec-plans/active/0007-hexagonal-layers.md), ruled by the user on 2026-12-06. On
 acceptance the notes on ADRs 0020 and 0023 lose their "proposed"; if this ADR is withdrawn, the notes are removed.
@@ -105,7 +105,7 @@ acceptance the notes on ADRs 0020 and 0023 lose their "proposed"; if this ADR is
 ### Mutants in the change: rule `test-mutants-killed`, in `make check-all`
 - **Scope**: the lines the change adds, compared with the merge base of `HEAD` and `BASE_REF` (`git diff -U0`
   of the working tree, uncommitted changes included); an untracked file counts in full. Only the mutable source
-  of ADR 0023 (no tests, no generated code, no nested Go module).
+  of ADR 0023 (no tests, no generated code, no nested Go module; ADR 0052, proposed, brings `tools/harness` in).
   - A line the change removes from the mutable source of a package it touches (`API_DIR`, a workspace)
     excuses one added line of the same trimmed text in that package, so moving, re-indenting or renaming code,
     or splitting a file in two, does not put its old mutants on the change. Lines removed from tests, generated
@@ -182,4 +182,4 @@ acceptance the notes on ADRs 0020 and 0023 lose their "proposed"; if this ADR is
 - `make check` runs the JS unit tests twice (TD-188), and `make check-all` adds the mutation run.
 - An equivalent mutant needs a comment with a reason; a reviewer can reject one that only hides a weak test.
 - Code below `tools/` is judged by neither gate. 2026-12-06: amended by [ADR 0052](0052-harness-code-under-crap-and-mutation-gates.md)
-  (proposed): `tools/harness` is under the CRAP gate, with a baseline.
+  (proposed): `tools/harness` is under both gates (CRAP with a baseline).
