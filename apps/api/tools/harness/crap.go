@@ -129,10 +129,12 @@ func crapGoScores(w world, root, dir, profile string, pkgs []string, mode crapMo
 	if err != nil {
 		return nil, err
 	}
-	if _, err := os.Stat(profile); err != nil {
-		return nil, fmt.Errorf("no coverage profile %s: run make test-go, test-harness or test-integration", profile)
+	inModule, err := crapProfileCopy(module, profile)
+	defer os.Remove(inModule) // "" when there is no copy
+	if err != nil {
+		return nil, err
 	}
-	out, err := crapRun(crapIn(w.command("go-crap", "scan", "--coverage-profile", profile, "--no-progress", "--format", "json"), module))
+	out, err := crapRun(crapIn(w.command("go-crap", "scan", "--coverage-profile", inModule, "--no-progress", "--format", "json"), module))
 	if err != nil {
 		return nil, err
 	}
@@ -148,6 +150,22 @@ func crapGoScores(w world, root, dir, profile string, pkgs []string, mode crapMo
 		}
 	}
 	return scores, nil
+}
+
+// crapProfileCopy copies profile into module's own directory and returns the copy. go-crap takes the module from
+// the nearest go.mod above the profile, not from its working directory: a root go.mod (README (b)) or one planted
+// in an ignored .cache would make it score another module, and every function of this one would drop out.
+func crapProfileCopy(module, profile string) (string, error) {
+	b, err := os.ReadFile(profile)
+	if err != nil {
+		return "", fmt.Errorf("no coverage profile %s (%w): run make test-go, test-harness or test-integration", profile, err)
+	}
+	f, err := os.CreateTemp(module, ".crap-*.out")
+	if err != nil {
+		return "", err
+	}
+	_, err = f.Write(b)
+	return f.Name(), errors.Join(err, f.Close())
 }
 
 // parseGoCrap reads go-crap's JSON report on module: every entry, its file relative to module.
