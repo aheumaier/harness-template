@@ -38,7 +38,8 @@ harness-crap 1000 NFR-H5
 # with one added App.tsx line on top (Stryker on the added lines; 11.5 s with its incremental file). After the
 # review's fixes (cmd/api/main.go no longer mutated): 10.4 s, and 12.4 s with an added App.tsx line. CI is not
 # measured (TD-200). It grows with the Go files a change touches; the row warns well before NFR-H7's 10 minutes for
-# all of check-all.
+# all of check-all. A harness change does not (ADR 0052, TD-204): 867 s for three harness files, 186 mutants
+# (2026-12-07, 2 workers, load avg 11-15), since every covered mutant runs the harness's test suite.
 mutation-gate 60000 NFR-H7
 # make build-ios (xcodebuild of the XcodeGen app, ADR 0044) in the macOS CI job check-ios: 15.4 s (2026-11-04,
 # 8030ca5) and 16.7 s (2026-11-05, 360b672), HARNESS_SCOPE=full, from the job's harness-timings-check-ios

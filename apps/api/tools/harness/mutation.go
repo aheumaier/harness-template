@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,8 +18,8 @@ import (
 )
 
 // Mutation testing of the Go and TS source files changed recently (docs/adr/0023-mutation-testing-is-a-drift-report.md,
-// docs/harness/ci.md#mutation-testing): gremlins for API_DIR (layout.env), Stryker for each JS workspace. A trend,
-// never a gate: it fails only when it cannot measure (missing tool, failing tests, shallow history, unparseable
+// docs/harness/ci.md#mutation-testing): gremlins for each Go module (goModules), Stryker for each JS workspace. A
+// trend, never a gate: it fails only when it cannot measure (missing tool, failing tests, shallow history, unparseable
 // input, a loosened config), never on a score. A report, not a sensor: no rule id, never in make check (slow, and
 // the window reads the clock) nor in make check-all; drift.yml runs it weekly. The gate on the lines a change adds
 // is harness mutation-gate (mutationgate.go), which selects and mutates files the same way (mutateFiles).
@@ -35,12 +36,14 @@ import (
 //	    the surviving mutants (make mutation-scores: drift.yml's weekly issue entry; the job summary has them).
 //
 // Mutable source:
-//   - package <API_DIR>: <API_DIR>/**/*.go of that module (not a nested module such as tools/harness),
-//     except *_test.go, testdata/ and files marked "Code generated ... DO NOT EDIT." (a changed one that is not a
-//     regular file, such as a symlink, fails the run: it is not read; one deleted in the working tree is not in
-//     scope); mutated by gremlins with
-//     scripts/harness/gremlins.yaml (what is measured is fixed in protected config: no other config file and
-//     no GREMLINS_* variable is read) and GOFLAGS=-short (the test set of make test-go and make coverage). A file
+//   - package <API_DIR> and package <API_DIR>/tools/harness (the harness's own module, ADR 0052): the *.go files
+//     of each module (not those of another nested module, such as tools/analyzers), except *_test.go, testdata/
+//     and, in API_DIR, files marked "Code generated ... DO NOT EDIT." (in the harness such a file is mutated: it
+//     has no generated code). A changed file that is not a regular file, such as a symlink, fails the run: it is not read;
+//     one deleted in the working tree is not in scope. Mutated by gremlins with scripts/harness/gremlins.yaml
+//     (what is measured is fixed in protected config: no other config file and no GREMLINS_* variable is read),
+//     GOFLAGS=-short (the test set of make test-go and make coverage) and HARNESS_TEST_REPO=<root> (the
+//     harness's tests find the repository by it: gremlins runs them in a copy of the module). A file
 //     whose directory (from the module) does not end in its package name is not mutated: gremlins would run the
 //     tests of the first parent directory that does, or of the module root, and read their failure as a kill;
 //   - package <workspace> (WEB_GLOBS): <workspace>/src/**/*.{ts,tsx}, except *.test.*, *.spec.*,
@@ -137,7 +140,7 @@ func mutation(w world, args []string) error {
 	return errUsage
 }
 
-// mutable is one file in scope and its package: API_DIR or a workspace.
+// mutable is one file in scope and its package: a Go module (goModules) or a workspace.
 type mutable struct{ pkg, path string }
 
 // mutableFiles is `files`: see the header. File names come from history, so they are checked, not trusted.
@@ -211,6 +214,10 @@ func selectMutable(w world, root string, l layout, changed []string) ([]mutable,
 	return sel, nil
 }
 
+// goModules are the Go modules gremlins mutates, each a package of mutable: API_DIR and the harness's own (ADR
+// 0052). tools/analyzers, the other nested module, is not one.
+func goModules(l layout) []string { return []string{l.get("API_DIR"), l.apiPath("tools/harness")} }
+
 // nestedModules lists the nested Go modules below API_DIR (tools/analyzers, tools/harness), which are not its
 // module, each as a path prefix.
 func nestedModules(w world, root string, l layout) ([]string, error) {
@@ -228,20 +235,33 @@ func nestedModules(w world, root string, l layout) ([]string, error) {
 	return nested, nil
 }
 
-// mutablePkg is the package (API_DIR or a workspace) of the repo path f when its name makes it mutable source, and
-// "" when not; selectMutable then checks the file itself (regular, not generated).
+// mutablePkg is the package (a Go module or a workspace) of the repo path f when its name makes it mutable source,
+// and "" when not; selectMutable then checks the file itself (regular, not generated).
 func mutablePkg(l layout, nested []string, f string) string {
 	switch {
 	case f == "":
 	case strings.HasPrefix(f, l.apiPrefix()) && strings.HasSuffix(f, ".go"):
-		if !testFileRE.MatchString(f) && !strings.Contains(f, "/testdata/") &&
-			!slices.ContainsFunc(nested, func(m string) bool { return strings.HasPrefix(f, m) }) {
-			return l.get("API_DIR")
-		}
+		return goModuleOf(l, nested, f)
 	case workspaceSrcRE.MatchString(f) && inWorkspace(l, f) && !testFileRE.MatchString(f) && !tsNotMutableRE.MatchString(f):
 		return strings.Join(strings.SplitN(f, "/", 3)[:2], "/")
 	}
 	return ""
+}
+
+// goModuleOf is the Go module (goModules) of the Go file f below API_DIR, or "" for a test, testdata and a file of
+// another nested module.
+func goModuleOf(l layout, nested []string, f string) string {
+	harness := l.apiPath("tools/harness")
+	inHarness := strings.HasPrefix(f, harness+"/") // not a case: go test -cover counts no block for one
+	switch {
+	case testFileRE.MatchString(f) || strings.Contains(f, "/testdata/"):
+		return ""
+	case inHarness:
+		return harness
+	case slices.ContainsFunc(nested, func(m string) bool { return strings.HasPrefix(f, m) }):
+		return ""
+	}
+	return l.get("API_DIR")
 }
 
 // inWorkspace reports whether the first directory of f is one of WEB_GLOBS' (each entry without its `/*`). Not
@@ -301,32 +321,23 @@ type strykerOpts struct {
 
 // mutateFiles mutates sel and writes <out>/mutants.tsv.
 func mutateFiles(w world, root, out string, l layout, sel []mutable, opts strykerOpts) error {
-	api := l.get("API_DIR")
-	var rows []string
-	var mine []string
-	var err error
+	files := map[string][]string{}
 	for _, m := range sel {
-		if m.pkg == api {
-			mine = append(mine, m.path)
-		}
+		files[m.pkg] = append(files[m.pkg], m.path)
 	}
-	if len(mine) > 0 {
-		if rows, err = runGremlins(w, root, out, l, mine); err != nil {
-			return err
+	var rows []string
+	for _, pkg := range slices.Sorted(maps.Keys(files)) {
+		var pkgRows []string
+		var err error
+		if slices.Contains(goModules(l), pkg) {
+			pkgRows, err = runGremlins(w, root, out, pkg, files[pkg])
+		} else {
+			pkgRows, err = runStryker(w, root, out, pkg, files[pkg], opts)
 		}
-	}
-	for _, ws := range workspacesOf(sel, api) {
-		var files []string
-		for _, m := range sel {
-			if m.pkg == ws {
-				files = append(files, m.path)
-			}
-		}
-		wsRows, err := runStryker(w, root, out, ws, files, opts)
 		if err != nil {
 			return err
 		}
-		rows = append(rows, wsRows...)
+		rows = append(rows, pkgRows...)
 	}
 	slices.Sort(rows)
 	var tsv strings.Builder
@@ -336,47 +347,66 @@ func mutateFiles(w world, root, out string, l layout, sel []mutable, opts stryke
 	return os.WriteFile(filepath.Join(out, "mutants.tsv"), []byte(tsv.String()), 0o644)
 }
 
-// workspacesOf lists the packages of sel other than api, sorted and once each.
-func workspacesOf(sel []mutable, api string) []string {
-	var ws []string
-	for _, m := range sel {
-		if m.pkg != api {
-			ws = append(ws, m.pkg)
-		}
-	}
-	slices.Sort(ws)
-	return slices.Compact(ws)
-}
-
-// runGremlins mutates the files mine (repo paths) of the module API_DIR and returns their mutants.tsv rows. A file
-// gremlins cannot find the tests of (gremlinsTestsOwn) is not mutated.
-func runGremlins(w world, root, out string, l layout, mine []string) ([]string, error) {
+// runGremlins mutates the files mine (repo paths) of the Go module mod (goModules) and returns their mutants.tsv
+// rows. A file gremlins cannot find the tests of (gremlinsTestsOwn) is not mutated.
+func runGremlins(w world, root, out, mod string, mine []string) ([]string, error) {
 	if err := needTools(w, "gremlins"); err != nil {
 		return nil, err
 	}
-	config := filepath.Join(root, gremlinsConfig)
-	if _, err := os.Stat(config); err != nil {
-		return nil, fmt.Errorf("no %s: restore it (git checkout -- %s)", config, gremlinsConfig)
+	if _, err := os.Stat(filepath.Join(root, gremlinsConfig)); err != nil {
+		return nil, fmt.Errorf("no %s: restore it (git checkout -- %s)", filepath.Join(root, gremlinsConfig), gremlinsConfig)
 	}
-	api, prefix := l.get("API_DIR"), l.apiPrefix()
-	module := filepath.Join(root, api)
-	mine = slices.Clone(mine)
-	for i := len(mine) - 1; i >= 0; i-- {
-		if own, err := gremlinsTestsOwn(root, prefix, mine[i]); err != nil {
-			return nil, err
-		} else if !own {
-			mine = slices.Delete(mine, i, i+1)
-		}
+	prefix := strings.TrimPrefix(mod+"/", "./")
+	mine, err := gremlinsOwn(root, prefix, mine)
+	if err != nil || len(mine) == 0 {
+		return nil, err
 	}
-	if len(mine) == 0 {
-		return nil, nil
-	}
-	// gremlins takes a module, not a file list: exclude every other Go file of the module.
-	gofiles, err := w.lsFiles(module, "-co", "--exclude-standard", "--", "*.go")
+	cmd, err := gremlinsCmd(w, root, out, mod, prefix, mine)
 	if err != nil {
 		return nil, err
 	}
-	args := []string{"unleash", "--config", config, "--output", filepath.Join(out, "gremlins.json")}
+	if _, failed, err := runLogged(w, cmd, filepath.Join(out, "run.log")); err != nil {
+		return nil, err
+	} else if failed {
+		return nil, testsFail(fmt.Sprintf("gremlins failed in %s (cd %s && go test -short ./... shows a test failure; otherwise run make setup)", mod, mod))
+	}
+	report := filepath.Join(out, "gremlins.json")
+	rows, err := gremlinsRows(report, prefix, mod, mine)
+	if err != nil {
+		return nil, fmt.Errorf("unparseable gremlins report %s: %v", report, err)
+	}
+	return rows, nil
+}
+
+// gremlinsOwn keeps the files of mine (repo paths below prefix, their module's) whose own package's tests gremlins
+// runs (gremlinsTestsOwn).
+func gremlinsOwn(root, prefix string, mine []string) ([]string, error) {
+	var own []string
+	for _, f := range mine {
+		ok, err := gremlinsTestsOwn(root, prefix, f)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			own = append(own, f)
+		}
+	}
+	return own, nil
+}
+
+// gremlinsCmd is gremlins on the files mine of the module mod. gremlins takes a module, not a file list: every other
+// Go file of it is excluded. What it measures comes from gremlinsConfig alone, with the test set of make test-go.
+func gremlinsCmd(w world, root, out, mod, prefix string, mine []string) (*exec.Cmd, error) {
+	module := filepath.Join(root, mod)
+	gofiles, err := w.gitKnown(module, "*.go")
+	if err != nil {
+		return nil, err
+	}
+	report := filepath.Join(out, "gremlins.json")
+	if err := os.RemoveAll(report); err != nil { // a run with no mutants writes none: not the last module's report
+		return nil, err
+	}
+	args := []string{"unleash", "--config", filepath.Join(root, gremlinsConfig), "--output", report}
 	for _, f := range gofiles {
 		if !slices.Contains(mine, prefix+f) {
 			args = append(args, "-E", "^"+regexp.QuoteMeta(f)+"$")
@@ -384,23 +414,15 @@ func runGremlins(w world, root, out string, l layout, mine []string) ([]string, 
 	}
 	cmd := w.command("gremlins", append(args, ".")...)
 	cmd.Dir = module
-	cmd.Env = []string{"GOFLAGS=-short"}
+	// The harness's tests find the repository by HARNESS_TEST_REPO (helpers_test.go): gremlins runs them in a copy
+	// of the module outside it. Other modules' tests do not read it.
+	cmd.Env = []string{"GOFLAGS=-short", "HARNESS_TEST_REPO=" + root}
 	for _, kv := range w.environ {
-		if !strings.HasPrefix(kv, "GREMLINS_") && !strings.HasPrefix(kv, "GOFLAGS=") {
+		if !strings.HasPrefix(kv, "GREMLINS_") && !strings.HasPrefix(kv, "GOFLAGS=") && !strings.HasPrefix(kv, "HARNESS_TEST_REPO=") {
 			cmd.Env = append(cmd.Env, kv)
 		}
 	}
-	if _, failed, err := runLogged(w, cmd, filepath.Join(out, "run.log")); err != nil {
-		return nil, err
-	} else if failed {
-		return nil, testsFail(fmt.Sprintf("gremlins failed in %s (cd %s && go test -short ./... shows a test failure; otherwise run make setup)", api, api))
-	}
-	report := filepath.Join(out, "gremlins.json")
-	rows, err := gremlinsRows(report, prefix, api, mine)
-	if err != nil {
-		return nil, fmt.Errorf("unparseable gremlins report %s: %v", report, err)
-	}
-	return rows, nil
+	return cmd, nil
 }
 
 // gremlinsTestsOwn reports whether gremlins runs the tests of the Go file f's own package (gremlins v0.6.0's

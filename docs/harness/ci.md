@@ -69,8 +69,8 @@ by no required check.
 
 `make mutation` (`harness mutation`) mutates the source files changed in the last 7 days
 (`MUTATION_SINCE`, any date `git rev-list --before` takes) and reports, per package, how many mutants the
-tests killed: [gremlins](https://github.com/go-gremlins/gremlins) for `apps/api` (`*_test.go`, `testdata/`,
-generated files and the nested `tools/` modules excluded) and [Stryker](https://stryker-mutator.io) for each
+tests killed: [gremlins](https://github.com/go-gremlins/gremlins) for `apps/api` and the harness module `apps/api/tools/harness`, each in its own
+module (`*_test.go`, `testdata/`, generated files in `apps/api` and `tools/analyzers` excluded) and [Stryker](https://stryker-mutator.io) for each
 JS workspace's `src/` (tests, `*.d.ts` and `src/gen/` excluded) through its `mutation` script; a workspace
 with neither `test` nor `mutation` reads `no tests`, one with `test` only fails with what to add. The score
 is killed and timed-out mutants over all valid ones; a surviving mutant is a covered line whose change no
