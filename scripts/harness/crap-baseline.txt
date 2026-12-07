@@ -48,7 +48,6 @@ a7f894fef440	26.51	integritycheck.go	integrityCheck
 cb2884eb0c4a	13.43	layout.go	layout.hiddenGroups
 6ec20521f807	32.20	layout.go	layout.problems
 9d9f13fc64b2	19.71	layout.go	layout.unprotectedHarness
-16dc69e1e942	13.00	layout.go	parseLayout
 bb1731bfb0a3	13.00	layout.go	upstreamEntryProblem
 4da04401620d	20.00	mutation.go	mutation
 02eb3e9e00e4	11.35	mutation.go	selectMutable

@@ -93,26 +93,29 @@ func TestSquawk(t *testing.T) {
 
 	t.Run("runs squawk only for a group that has migrations", func(t *testing.T) {
 		t.Parallel()
-		dir := squawkRepo(t)
-		for _, f := range []string{"1_a.sql", "2_b.sql"} {
-			if err := os.Remove(filepath.Join(dir, squawkMigrations, f)); err != nil {
-				t.Fatal(err)
-			}
+		for gone, want := range map[string]string{
+			"2_b.sql": "squawk --config .squawk.toml apps/api/db/migrations/1_a.sql\n",
+			"1_a.sql": "squawk --config .squawk.toml --no-assume-in-transaction apps/api/db/migrations/2_b.sql\n",
+		} {
+			dir := squawkRepo(t)
+			squawkRemove(t, dir, squawkMigrations+"/"+gone)
+			squawkWant(t, dir, nil, 0, want, "")
 		}
-		// The script passed the unmatched glob to squawk, which failed on it; zero files would pass any squawk.
-		squawkWant(t, dir, []string{"FAKE_SQUAWK_EXIT=1"}, 0, "", "")
-		writeLines(t, dir, squawkMigrations+"/1_a.sql", "CREATE TABLE t (x int);")
-		squawkWant(t, dir, nil, 0, "squawk --config .squawk.toml apps/api/db/migrations/1_a.sql\n", "")
 	})
 }
 
 // TestSquawkRealSquawk runs the pinned squawk (.bin/squawk), not the fake: its flag spelling and its exit codes are
 // what squawk judges by. The selftest fixture for db-safe-locking fails; a concurrent index passes only in a
 // `-- atlas:txmode none` file. make setup installs squawk only when STACK has db (scripts/install-tools.sh), so a
-// product without db (the adoption probe's STACK=go) skips it.
+// product without db (the adoption probe's STACK=go, or HARNESS_STACK without db, as install-tools.sh reads it)
+// skips it.
 func TestSquawkRealSquawk(t *testing.T) {
 	t.Parallel()
-	l, err := loadLayout(testWorld(t, io.Discard), repoRoot(t))
+	var env []string
+	if v, ok := os.LookupEnv("HARNESS_STACK"); ok {
+		env = append(env, "HARNESS_STACK="+v)
+	}
+	l, err := loadLayout(testWorld(t, io.Discard, env...), repoRoot(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,6 +177,13 @@ func TestSquawkFailsClosed(t *testing.T) {
 		}, want: "harness squawk: read %s/" + squawkMigrations + "/3_dir.sql: is a directory\n"},
 		// The script's shell said "command not found" and exited 1.
 		"no squawk": {env: []string{"PATH=" + t.TempDir()}, want: "harness squawk: exec: \"squawk\": executable file not found in $PATH\n"},
+		// The script passed the unmatched glob to squawk, which failed on it (exit 1); zero files would pass any squawk.
+		"no migration": {prepare: func(t *testing.T, dir string) {
+			t.Helper()
+			squawkRemove(t, dir, squawkMigrations+"/1_a.sql")
+			squawkRemove(t, dir, squawkMigrations+"/2_b.sql")
+			writeLines(t, dir, squawkMigrations+"/notes.md", "SELECT 1;")
+		}, want: "harness squawk: " + squawkMigrations + " has no *.sql migration, so squawk would check nothing\n"},
 		"a bad layout.env": {prepare: func(t *testing.T, dir string) { t.Helper(); add(t, dir, layoutFile, "SPEC=again") },
 			want: "harness squawk: " + layoutFile + ":12: SPEC set twice (run make layout-check)\n"},
 	} {

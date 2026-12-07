@@ -19,8 +19,6 @@ package main
 import (
 	"bytes"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -147,7 +145,7 @@ func migrationsAppendOnlyMoved(w world, root, ref, dir, baseDir string, applied 
 	bad := false
 	for _, a := range applied {
 		moved := dir + "/" + strings.TrimPrefix(a.path, baseDir+"/")
-		if fi, err := os.Stat(filepath.Join(root, moved)); err != nil || !fi.Mode().IsRegular() {
+		if ok, err := isRegular(root, moved); err != nil || !ok { // a link to the base's copy is no copy
 			migrationsAppendOnlyReport(w, a.path, ref, "deleted")
 			bad = true
 			continue

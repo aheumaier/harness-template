@@ -18,12 +18,20 @@ export GOTOOLCHAIN="$GO_TOOLCHAIN" PATH="$ROOT/.bin:$ROOT/node_modules/.bin:$PAT
 export HARNESS_SCOPE=fast-check # tags the timings of the sensors below
 RUN=scripts/harness/run.sh
 
+fail() {
+  echo "fast-check: $*" >&2
+  exit 2
+}
+bootstrap() {
+  # shellcheck source=../../scripts/harness/hook-bootstrap.sh
+  source scripts/harness/hook-bootstrap.sh || fail "scripts/harness/hook-bootstrap.sh is missing; restore it from git"
+}
+
 file="${1:-}"
 if [[ -z "$file" ]]; then
   [[ -x .bin/harness ]] || {
-    # shellcheck source=../../scripts/harness/hook-bootstrap.sh
-    source scripts/harness/hook-bootstrap.sh && harness_missing fast-check
-    exit 2
+    bootstrap
+    harness_missing fast-check
   }
   file="$(.bin/harness hook-input target 2>/dev/null)"
 fi
@@ -31,20 +39,20 @@ fi
 file="${file#"$ROOT"/}"
 [[ "$file" != /* && -f "$file" ]] || exit 0 # outside the repo, or deleted
 
-fail() {
-  echo "fast-check: $*" >&2
-  exit 2
-}
 check() { "$@" || exit 2; } # run.sh already printed the details to stderr
-# A sensor in .bin/harness. The binary may be missing or older than this hook (ADR 0045): on any exit but 0 or a
-# finding's 1, hook-bootstrap.sh's harness_stale says how to rebuild it.
+# A sensor in .bin/harness. The binary may be missing (exit 127: only with a file argument, which skips the check
+# above) or older than this hook (ADR 0045): on any exit but 0 or a finding's 1, hook-bootstrap.sh's harness_stale
+# prints run.sh's output, or drops it for a usage error, and says how to rebuild the binary.
 harness_check() { # <sensor> <rules> <subcommand>
-  local rc=0
-  $RUN "$1" "$2" -- .bin/harness "$3" . || rc=$?
-  ((rc == 0 || rc == 1)) || {
-    # shellcheck source=../../scripts/harness/hook-bootstrap.sh
-    source scripts/harness/hook-bootstrap.sh && harness_stale fast-check "$rc" "" >&2
-  }
+  local rc=0 out
+  out="$($RUN "$1" "$2" -- .bin/harness "$3" . 2>&1)" || rc=$?
+  case $rc in
+    0 | 1) [[ -z "$out" ]] || printf '%s\n' "$out" >&2 ;;
+    *)
+      bootstrap
+      harness_stale fast-check "$rc" "$out" >&2
+      ;;
+  esac
   ((rc == 0)) || exit 2
 }
 
@@ -74,6 +82,7 @@ case "$file" in
     # Rehashing atlas.sum after editing an applied migration would hide the edit from gen-check.
     harness_check migrations db-append-only-migrations migrations-append-only
     (cd apps/api && atlas migrate hash --env local) || fail "atlas migrate hash failed"
+    [[ -x .bin/squawk ]] || fail "squawk is missing from .bin: run \`make setup\`."
     harness_check squawk db-safe-locking squawk
     if docker info >/dev/null 2>&1; then
       check $RUN atlas-lint db-no-destructive-migration,db-backward-compatible-migration --dir apps/api -- \
@@ -118,7 +127,7 @@ case "$file" in
     ;;
 
   *.md)
-    check $RUN check-links docs-links-resolve,docs-claude-imports-agents -- .bin/harness check-links .
+    harness_check check-links docs-links-resolve,docs-claude-imports-agents check-links
     ;;
 esac
 exit 0

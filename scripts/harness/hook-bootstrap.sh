@@ -1,10 +1,10 @@
 # shellcheck shell=bash
 # Sourced by .claude/hooks/*.sh when .bin/harness is missing (a fresh clone or worktree before
-# `make setup`), and by protect-harness.sh and stop-gate.sh before every binary call, since the binary may be
-# older than the hook (ADR 0045). Without the binary a hook cannot parse its input, so it fails closed (exit 2; a
-# missing binary's exit 127 would not block; stop-gate.sh only once per turn, ADR 0048), except for the commands
-# that build it: blocking those would lock the repo (ADR 0012). The match is on the raw JSON, anchored on both
-# quotes, so `make setup; rm -rf x` is not one.
+# `make setup`), by protect-harness.sh and stop-gate.sh before every binary call and by fast-check.sh after a
+# failed one, since the binary may be older than the hook (ADR 0045). Without the binary a hook cannot parse its
+# input, so it fails closed (exit 2; a missing binary's exit 127 would not block; stop-gate.sh only once per turn,
+# ADR 0048), except for the commands that build it: blocking those would lock the repo (ADR 0012). The match is on
+# the raw JSON, anchored on both quotes, so `make setup; rm -rf x` is not one.
 #
 #   harness_builds <input> [make-target-ERE]   the hook input runs exactly one of those commands
 #   harness_missing <hook> [make-target-ERE]   reads the hook input on stdin; always exits

@@ -78,19 +78,30 @@ web_sandbox() {
   echo 'SELECT 1;' >"$SANDBOX/apps/api/db/migrations/1_a.sql"
   migration() { run -2 "$SANDBOX/.claude/hooks/fast-check.sh" apps/api/db/migrations/1_a.sql; }
   binary() { printf '#!/bin/sh\n%s\n' "$1" >"$SANDBOX/.bin/harness" && chmod +x "$SANDBOX/.bin/harness"; }
-  migration
+  migration # no binary: exit 127, only reachable with a file argument (the hook JSON needs the binary)
   has 'fast-check: blocked: .bin/harness is out of date or failed (exit 127); rebuild it with `make .bin/harness`'
   lacks 'atlas migrate hash' # blocked at the first sensor
   binary 'exit 64'
   migration
-  has 'out of date or failed (exit 64)'
+  has 'out of date or failed (exit 64)' # a usage error is no finding: run.sh's box is dropped
+  lacks 'remediation:'
   binary 'echo "usage: harness <command>" >&2; exit 2' # built before the subcommand existed (ADR 0045)
   migration
+  has 'out of date or failed (exit 2)'
+  lacks 'remediation:'
+  binary 'echo "fatal: bad object main" >&2; exit 2' # any other failure keeps its reason
+  migration
+  has 'fatal: bad object main'
   has 'out of date or failed (exit 2)'
   binary 'echo "apps/api/db/migrations/1_a.sql: migration on main was modified [db-append-only-migrations]"; exit 1'
   migration
   has 'was modified [db-append-only-migrations]'
   lacks 'rebuild it'
+  binary 'exit 0'
+  fake atlas ATLAS
+  mv "$BATS_TEST_TMPDIR/bin/atlas" "$SANDBOX/.bin/" # first on the hook's PATH
+  migration
+  has 'fast-check: squawk is missing from .bin: run `make setup`.'
 }
 
 # Sandboxed Swift tools on a Mac: fakes in the sandbox's .bin, which the hook puts first on PATH and tests for.

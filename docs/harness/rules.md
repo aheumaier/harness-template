@@ -125,14 +125,14 @@ whose `fixture.conf` tests that rule, or says `none (<reason>)` ([rules-fixture-
 - **Why:** Long ACCESS EXCLUSIVE locks take production down; squawk knows Postgres lock semantics, Atlas does not.
 - **Sensor:** `squawk` (`.squawk.toml`) through `.bin/harness squawk` (`make squawk`, `migration-gate.yml`; fast-check hook per migration).
 - **Remediation:** Apply the `help:` fix squawk prints above (start each migration with `SET lock_timeout = '2s'; SET statement_timeout = '30s';`; use `CREATE INDEX CONCURRENTLY` in a file marked `-- atlas:txmode none`).
-- **Fixture:** `fixtures/db-unsafe-lock`, `apps/api/tools/harness/squawk_test.go` · Status: seed
+- **Fixture:** `fixtures/db-unsafe-lock`; `apps/api/tools/harness/squawk_test.go` · Status: seed
 
 ### db-append-only-migrations
 - **Rule:** Never edit or delete a migration that exists on the base branch; add a new one.
 - **Why:** Applied migrations are history; editing them makes environments diverge silently.
 - **Sensor:** `.bin/harness migrations-append-only` (`make migrations-append-only`, in `make check-all` and `migration-gate.yml`; fast-check hook per migration, before `atlas.sum` is rehashed). Like every diff-based sensor it fails closed (exit 2) when `BASE_REF` does not resolve or has no merge base with `HEAD` (`.bin/harness merge-base`; fetch full history).
 - **Remediation:** Revert your edit to the existing migration (`git checkout $BASE_REF -- <file>`) and put the change in a new one with `atlas migrate new <name> --env local` (see .claude/skills/add-migration).
-- **Fixture:** `fixtures/db-edited-migration`, `apps/api/tools/harness/migrationsappendonly_test.go` · Status: seed
+- **Fixture:** `fixtures/db-edited-migration`; `apps/api/tools/harness/migrationsappendonly_test.go` · Status: seed
 
 ### db-schema-doc-fresh
 - **Rule:** `docs/generated/db-schema.md` matches the migrations (stamped with the `atlas.sum` hash).

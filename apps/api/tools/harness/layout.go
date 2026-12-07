@@ -38,8 +38,6 @@ package main
 // the domain-isolation analyzer is never a silent no-op.
 
 import (
-	"bufio"
-	"bytes"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -96,53 +94,6 @@ func (l layout) apiPrefix() string {
 		return api + "/"
 	}
 	return ""
-}
-
-// parseLayout reads root's layout.env; problems are findings (`<layoutFile>[:<line>]: <message>`), err means it
-// is unreadable.
-func parseLayout(w world, root string) (layout, []string, error) {
-	b, err := os.ReadFile(filepath.Join(root, layoutFile))
-	if err != nil {
-		return layout{}, nil, err
-	}
-	return parseLayoutText(w, b)
-}
-
-// parseLayoutText is parseLayout on the text of a layout.env; err means a line could not be scanned.
-func parseLayoutText(w world, b []byte) (layout, []string, error) {
-	l := layout{values: map[string]string{}, lines: map[string]int{}}
-	known := map[string]bool{}
-	for _, k := range layoutKeys {
-		known[k] = true
-	}
-	var problems []string
-	sc := bufio.NewScanner(bytes.NewReader(b))
-	for n := 1; sc.Scan(); n++ {
-		line := sc.Text()
-		if layoutSkipRE.MatchString(line) {
-			continue
-		}
-		m := layoutLineRE.FindStringSubmatch(line)
-		switch {
-		case m == nil, m[2] == "" && !slices.Contains(emptyKeys, m[1]):
-			problems = append(problems, fmt.Sprintf("%s:%d: not KEY=value (no spaces, quotes, $ or empty list entries)", layoutFile, n))
-		case !known[m[1]]:
-			problems = append(problems, fmt.Sprintf("%s:%d: unknown key %s (known: %s)", layoutFile, n, m[1], strings.Join(layoutKeys, " ")))
-		case l.lines[m[1]] != 0:
-			problems = append(problems, fmt.Sprintf("%s:%d: %s set twice", layoutFile, n, m[1]))
-		default:
-			l.values[m[1]], l.lines[m[1]] = m[2], n
-		}
-	}
-	for _, k := range layoutKeys {
-		if l.lines[k] == 0 && !slices.Contains(optionalKeys, k) {
-			problems = append(problems, fmt.Sprintf("%s: missing %s", layoutFile, k))
-		}
-	}
-	if len(problems) == 0 {
-		problems = l.applyStack(w.lookupEnv)
-	}
-	return l, problems, sc.Err()
 }
 
 // applyStack defaults a missing STACK, replaces it with HARNESS_STACK when lookupEnv has it, then validates it

@@ -149,6 +149,16 @@ func TestMigrationsAppendOnly(t *testing.T) {
 			migrationsAppendOnlyMove(t, dir, false)
 			add(t, dir, schema+"1_\u00e4.sql", "-- edited")
 		}, code: 1, want: []string{mig + "1_\u00e4.sql: migration on main was modified"}},
+		// The port checked that the copy is a file it can hash; a link to the base's migration hashed the same.
+		{name: "flags a copy that is a link to the base's migration as deleted", prepare: func(t *testing.T, dir string) {
+			t.Helper()
+			migrationsAppendOnlyMove(t, dir, false)
+			gitT(t, dir, "rm", "-qf", schema+"1_a.sql")
+			if err := os.Symlink("../migrations/1_a.sql", filepath.Join(dir, schema+"1_a.sql")); err != nil {
+				t.Fatal(err)
+			}
+			gitT(t, dir, "add", "-A")
+		}, code: 1, want: []string{mig + "1_a.sql: migration on main was deleted"}},
 		{name: "a file that is no migration is never a finding", prepare: func(t *testing.T, dir string) {
 			t.Helper()
 			writeLines(t, dir, mig+"README.md", "# migrations")

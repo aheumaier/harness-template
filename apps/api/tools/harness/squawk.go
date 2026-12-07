@@ -7,18 +7,18 @@ package main
 //
 //	harness squawk <root>
 //
-// <root> holds layout.env, .squawk.toml and the migrations; squawk runs there, its output passed through. Exit 0
-// when squawk passes both groups (or there is no migration: squawk is not run); 1 when either squawk run fails
-// (both always run); 2 when layout.env, the migrations directory or a migration cannot be read, or squawk cannot
-// start.
+// <root> holds layout.env, .squawk.toml and the migrations; squawk runs there, its output passed through, once
+// for each group that has a migration. Exit 0 when squawk passes; 1 when either squawk run fails (both always
+// run); 2 when layout.env, the migrations directory or a migration cannot be read, there is no migration (as the
+// script, which passed the unmatched glob to squawk, failed), or squawk cannot start.
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 )
 
@@ -37,6 +37,9 @@ func squawk(w world, root string) (bool, error) {
 	tx, notx, err := squawkSplit(root, l.get("MIGRATIONS_DIR"))
 	if err != nil {
 		return false, err
+	}
+	if len(tx)+len(notx) == 0 {
+		return false, fmt.Errorf("%s has no *.sql migration, so squawk would check nothing", l.get("MIGRATIONS_DIR"))
 	}
 	w.cwd = root // squawk names the files as given, relative to root, as the script ran it
 	txBad, err := squawkRun(w, tx)
@@ -63,7 +66,7 @@ func squawkSplit(root, dir string) (tx, notx []string, err error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		if slices.Contains(strings.Split(string(b), "\n"), "-- atlas:txmode none") {
+		if hasLine(b, "-- atlas:txmode none") {
 			notx = append(notx, path.Join(dir, name))
 		} else {
 			tx = append(tx, path.Join(dir, name))
