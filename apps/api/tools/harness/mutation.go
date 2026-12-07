@@ -22,7 +22,8 @@ import (
 // trend, never a gate: it fails only when it cannot measure (missing tool, failing tests, shallow history, unparseable
 // input, a loosened config), never on a score. A report, not a sensor: no rule id, never in make check (slow, and
 // the window reads the clock) nor in make check-all; drift.yml runs it weekly. The gate on the lines a change adds
-// is harness mutation-gate (mutationgate.go), which selects and mutates files the same way (mutateFiles).
+// is harness mutation-gate (mutationgate.go), which selects and mutates files the same way (mutateFiles),
+// narrowed to the added lines (gremlinsDiff, strykerOpts).
 //
 //	harness mutation files <root> <since>
 //	    the files in scope, "<package>\t<path>" per line: the mutable source (below) that differs between HEAD
@@ -62,7 +63,8 @@ import (
 //
 // mutants.tsv, one mutant per line, sorted: "<package>\t<path>:<line>:<column>\t<mutator>\t<status>", status
 // killed|timeout|survived|nocoverage|invalid (a mutant that does not compile or run: not counted)|ignored (a mutant
-// a disable comment of Stryker's or an ignorer keeps from running: not counted) or, for a file in a workspace without
+// a disable comment of Stryker's or an ignorer keeps from running: not counted)|skipped (gremlins, mutation-gate
+// only: a mutant on a line outside the change, not run) or, for a file in a workspace without
 // tests, "<package>\t<path>\t-\tnotests".
 //
 // Each tool's output goes to <dir>/run.log as it runs, and to stderr when the tool fails.
@@ -310,8 +312,8 @@ func needTools(w world, tools ...string) error {
 	return nil
 }
 
-// strykerOpts narrows a Stryker run: ranges limits a file's mutants to those lines ([first, last], from 1; a file
-// without ranges is mutated in full), and incremental, when set, is the directory of Stryker's incremental files,
+// strykerOpts narrows a run: ranges limits a file's mutants to those lines ([first, last], from 1; a file
+// without ranges is mutated in full; for gremlins, gremlinsDiff), and incremental, when set, is the directory of Stryker's incremental files,
 // kept while fingerprint (strykerFingerprint) is the same.
 type strykerOpts struct {
 	ranges      map[string][][2]int
@@ -330,7 +332,7 @@ func mutateFiles(w world, root, out string, l layout, sel []mutable, opts stryke
 		var pkgRows []string
 		var err error
 		if slices.Contains(goModules(l), pkg) {
-			pkgRows, err = runGremlins(w, root, out, pkg, files[pkg])
+			pkgRows, err = runGremlins(w, root, out, pkg, files[pkg], opts.ranges)
 		} else {
 			pkgRows, err = runStryker(w, root, out, pkg, files[pkg], opts)
 		}
@@ -349,7 +351,7 @@ func mutateFiles(w world, root, out string, l layout, sel []mutable, opts stryke
 
 // runGremlins mutates the files mine (repo paths) of the Go module mod (goModules) and returns their mutants.tsv
 // rows. A file gremlins cannot find the tests of (gremlinsTestsOwn) is not mutated.
-func runGremlins(w world, root, out, mod string, mine []string) ([]string, error) {
+func runGremlins(w world, root, out, mod string, mine []string, ranges map[string][][2]int) ([]string, error) {
 	if err := needTools(w, "gremlins"); err != nil {
 		return nil, err
 	}
@@ -361,7 +363,7 @@ func runGremlins(w world, root, out, mod string, mine []string) ([]string, error
 	if err != nil || len(mine) == 0 {
 		return nil, err
 	}
-	cmd, err := gremlinsCmd(w, root, out, mod, prefix, mine)
+	cmd, err := gremlinsCmd(w, root, out, mod, mine, ranges)
 	if err != nil {
 		return nil, err
 	}
@@ -375,7 +377,7 @@ func runGremlins(w world, root, out, mod string, mine []string) ([]string, error
 	if err != nil {
 		return nil, fmt.Errorf("unparseable gremlins report %s: %v", report, err)
 	}
-	return rows, nil
+	return rows, gremlinsSkipped(rows, ranges)
 }
 
 // gremlinsOwn keeps the files of mine (repo paths below prefix, their module's) whose own package's tests gremlins
@@ -396,8 +398,8 @@ func gremlinsOwn(root, prefix string, mine []string) ([]string, error) {
 
 // gremlinsCmd is gremlins on the files mine of the module mod. gremlins takes a module, not a file list: every other
 // Go file of it is excluded. What it measures comes from gremlinsConfig alone, with the test set of make test-go.
-func gremlinsCmd(w world, root, out, mod, prefix string, mine []string) (*exec.Cmd, error) {
-	module := filepath.Join(root, mod)
+func gremlinsCmd(w world, root, out, mod string, mine []string, ranges map[string][][2]int) (*exec.Cmd, error) {
+	module, prefix := filepath.Join(root, mod), strings.TrimPrefix(mod+"/", "./")
 	gofiles, err := w.gitKnown(module, "*.go")
 	if err != nil {
 		return nil, err
@@ -406,7 +408,11 @@ func gremlinsCmd(w world, root, out, mod, prefix string, mine []string) (*exec.C
 	if err := os.RemoveAll(report); err != nil { // a run with no mutants writes none: not the last module's report
 		return nil, err
 	}
-	args := []string{"unleash", "--config", filepath.Join(root, gremlinsConfig), "--output", report}
+	diff, path, err := gremlinsDiff(w, root, out, mine, ranges)
+	if err != nil {
+		return nil, err
+	}
+	args := append([]string{"unleash", "--config", filepath.Join(root, gremlinsConfig), "--output", report}, diff...)
 	for _, f := range gofiles {
 		if !slices.Contains(mine, prefix+f) {
 			args = append(args, "-E", "^"+regexp.QuoteMeta(f)+"$")
@@ -416,14 +422,18 @@ func gremlinsCmd(w world, root, out, mod, prefix string, mine []string) (*exec.C
 	cmd.Dir = module
 	// The harness's tests find the repository by HARNESS_TEST_REPO (helpers_test.go): gremlins runs them in a copy
 	// of the module outside it. Other modules' tests do not read it.
-	cmd.Env = []string{"GOFLAGS=-short", "HARNESS_TEST_REPO=" + root}
+	cmd.Env = []string{"GOFLAGS=-short", "HARNESS_TEST_REPO=" + root, "PATH=" + path}
 	for _, kv := range w.environ {
-		if !strings.HasPrefix(kv, "GREMLINS_") && !strings.HasPrefix(kv, "GOFLAGS=") && !strings.HasPrefix(kv, "HARNESS_TEST_REPO=") {
+		if !slices.ContainsFunc(gremlinsEnvSet, func(p string) bool { return strings.HasPrefix(kv, p) }) {
 			cmd.Env = append(cmd.Env, kv)
 		}
 	}
 	return cmd, nil
 }
+
+// gremlinsEnvSet are the variables gremlinsCmd sets and does not inherit: gremlins' settings come from gremlinsConfig
+// alone, and PATH may lead with gremlinsDiff's git.
+var gremlinsEnvSet = []string{"GREMLINS_", "GOFLAGS=", "HARNESS_TEST_REPO=", "PATH="}
 
 // gremlinsTestsOwn reports whether gremlins runs the tests of the Go file f's own package (gremlins v0.6.0's
 // Engine.pkgName): it tests the first directory, from f's up to the module root, whose path from the module root

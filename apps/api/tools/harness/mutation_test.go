@@ -27,7 +27,7 @@ func init() {
 
 // fakeTool is the test binary run as gremlins or pnpm (TestMain): it writes the json report the real one would
 // (from FAKE_GREMLINS, or FAKE_GREMLINS_IN_<base of its directory> when set, none when empty, and FAKE_STRYKER) and
-// records its arguments, directory, the GREMLINS_* variables, HARNESS_TEST_REPO and GOFLAGS it sees;
+// records its arguments, directory, PATH, the GREMLINS_* variables, HARNESS_TEST_REPO and GOFLAGS it sees;
 // FAKE_GREMLINS_FAIL=1 / FAKE_PNPM_FAIL=<output> fail it; FAKE_PNPM_OUT=<output> is printed by a pnpm that passes. Its own variables are not GREMLINS_*: collect drops those.
 func fakeTool(name string, args []string) int {
 	try := func(err error) {
@@ -48,6 +48,7 @@ func fakeTool(name string, args []string) int {
 		try(os.WriteFile(os.Getenv("FAKE_GREMLINS_ARGS"), []byte(strings.Join(args, "\n")+"\n"), 0o644))
 		try(os.WriteFile(os.Getenv("FAKE_GREMLINS_ENV"), []byte(strings.Join(append(env, "GOFLAGS="+os.Getenv("GOFLAGS")), "\n")), 0o644))
 		try(os.WriteFile(os.Getenv("FAKE_GREMLINS_ARGS")+".dir", []byte(cwd), 0o644))
+		try(os.WriteFile(os.Getenv("FAKE_GREMLINS_ARGS")+".path", []byte(os.Getenv("PATH")), 0o644))
 		if os.Getenv("FAKE_GREMLINS_FAIL") != "" {
 			fmt.Println("--- FAIL: TestA")
 			return 1

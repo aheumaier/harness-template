@@ -129,10 +129,20 @@ acceptance the notes on ADRs 0020 and 0023 lose their "proposed"; if this ADR is
   `harness-suppression-reason`).
 - **Tools**: the ones ADR 0023 pinned, driven by `harness mutation-gate`, which shares the Go port of
   `mutation.sh` (ADR 0045) with `make mutation`.
-  - gremlins mutates the whole of each changed Go file of `API_DIR`. Its `--diff <merge-base>` flag, the user's
-    first choice, is not used: on 2026-12-06 it marked every mutant `SKIPPED` in this layout, the changed lines
-    included (`telemetry.go` had runnable mutants on 9 lines without it, none with it), because `API_DIR` is a
-    module below the repository root. The gate filters the changed lines itself.
+  - gremlins mutates only the added lines of each changed Go file, with its `--diff <merge-base>` flag (amended
+    2026-12-07; until then it mutated whole files). On 2026-12-06 that flag marked every mutant `SKIPPED` in this
+    layout, the changed lines included (`telemetry.go` had runnable mutants on 9 lines without it, none with it).
+    The cause is in gremlins v0.6.0: it reads the paths of its `git diff --merge-base <base>` as relative to the
+    module, which git prints relative to the repository's root, and it takes a hunk's added lines as one run right
+    after its leading context, which context lines inside the hunk break. gremlins' PATH starts with a `git` of the
+    gate's (`.cache/mutation-gate/gremlins-git/git`) that gives that one call `diff.relative=true` and the flags of
+    the gate's own diff (`-U0`, no renames, fixed prefixes, plain text, `GIT_DIFF_OPTS` unset) and passes every other
+    call, the tests' too, to git unchanged; git settings in the environment would reach the tests (`agent-evals` applies a `git diff` and broke
+    on `diff.context=0`). In a module with an untracked file in the change, the changed files are mutated whole, since `git diff` leaves
+    untracked files out, and a mutant gremlins skips on a line the gate counts as added is exit 2. For the diff that
+    brought the harness in (#25 against its merge base), a gremlins dry run counted 50 covered mutants instead of
+    220 (2026-12-07), and `make mutation-gate` on the five harness files of the change that brought this in ran 35
+    mutants in 191 s, where #25's final run, its files mutated whole, had taken 1096 s (Apple Silicon, 2 workers).
   - A Go file whose directory, from the module root, does not end in its package name (`package main` in
     `cmd/api`) is not mutated, only counted in the `notice:` line. gremlins v0.6.0 runs the tests of the first
     directory up from the file whose path ends in the package name, else of the module root, and reads their

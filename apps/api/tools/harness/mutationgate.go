@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -17,7 +18,7 @@ import (
 //	harness mutation-gate <root>                                    (make mutation-gate, in make check-all)
 //	    mutates the mutable source (mutation.go) with lines added between the merge base of HEAD and BASE_REF (env;
 //	    unset: origin/main, else main) and the working tree, untracked files in full, into .cache/mutation-gate/:
-//	    gremlins on the whole file, Stryker on the added lines only (--mutate <file>:<first>-<last>) and
+//	    gremlins (gremlinsDiff) and Stryker on the added lines only (--mutate <file>:<first>-<last>) and
 //	    --incremental, its incremental files kept in .cache/mutation-gate/incremental/ while the workspaces and
 //	    the root's files are unchanged (strykerFingerprint). A line the change removes from the mutable source of
 //	    a package it touches (API_DIR, the harness module, a workspace) excuses one added line of the same trimmed text in that
@@ -28,7 +29,8 @@ import (
 //	    on its line. Killed, timed-out and invalid mutants pass. Untested Go packages, Go files gremlins cannot find
 //	    the tests of (gremlinsTestsOwn) and workspaces without tests are counted in a notice line.
 //
-// Exit 1 on a finding, 2 when it cannot measure (failing tests included), 64 on bad usage.
+// Exit 1 on a finding, 2 when it cannot measure (failing tests, or a mutant gremlins skipped on an added line,
+// included), 64 on bad usage.
 
 const mutationGateDir = ".cache/mutation-gate"
 
@@ -273,4 +275,77 @@ func untestedGoFiles(w world, root string, l layout, rows []mutantRow, added map
 func equivalentMutant(text string) bool {
 	m := reasonRE.FindStringSubmatch(text)
 	return m != nil && m[1] == "test-mutants-killed"
+}
+
+// gremlinsDiff makes gremlins mutate only the lines of ranges (set by mutation-gate alone): --diff with the merge
+// base of HEAD and BASE_REF, and gremlins' PATH led by a git (<out>/gremlins-git/git) that adds to gremlins' one
+// `git diff --merge-base <base>` what gremlins v0.6.0 needs for it to agree with addedLines (diffLines' flags), and passes every other
+// call, the tests' too, to the real git. gremlins reads that diff's paths as relative to the module
+// (diff.relative) and every line of a hunk as added (diff.context=0), and parses only a plain diff. It skips a
+// mutant on a line outside its diff (gremlinsSkipped). git diff leaves out untracked files, so in a module with one
+// in mine the files of mine are mutated whole. path is gremlins' PATH.
+func gremlinsDiff(w world, root, out string, mine []string, ranges map[string][][2]int) (args []string, path string, err error) {
+	path, _ = lookupIn(w.environ)("PATH")
+	if ranges == nil {
+		return nil, path, nil
+	}
+	untracked, err := w.lsFiles(root, "-o", "--exclude-standard")
+	if err != nil || slices.ContainsFunc(mine, func(f string) bool { return slices.Contains(untracked, f) }) {
+		return nil, path, err
+	}
+	base, err := w.mergeBase(root, w.getenv("BASE_REF"))
+	if err != nil {
+		return nil, "", err
+	}
+	dir, err := gremlinsGit(w, out, base)
+	if err != nil {
+		return nil, "", err
+	}
+	return []string{"--diff", base}, dir + string(filepath.ListSeparator) + path, nil
+}
+
+// gremlinsGit writes <out>/gremlins-git/git, gremlinsDiff's git for gremlins, and returns its directory.
+func gremlinsGit(w world, out, base string) (string, error) {
+	dirs, _ := lookupIn(w.environ)("PATH") // not a gremlins-git of an outer gate run: this one would run itself
+	dirs = strings.Join(slices.DeleteFunc(filepath.SplitList(dirs), func(d string) bool { return filepath.Base(d) == "gremlins-git" }),
+		string(filepath.ListSeparator))
+	git, err := lookPath("git", []string{"PATH=" + dirs})
+	if err != nil {
+		return "", err
+	}
+	git = "'" + strings.ReplaceAll(git, "'", `'\''`) + "'"
+	script := "#!/bin/sh\n# harness mutation-gate (gremlinsDiff): gremlins' git\n" +
+		`if [ "$#" -eq 3 ] && [ "$1" = diff ] && [ "$2" = --merge-base ] && [ "$3" = ` + base + " ]; then\n" +
+		"\tunset GIT_DIFF_OPTS\n\texec " + git + ` -c diff.relative=true diff -U0 --inter-hunk-context=0 --text --no-textconv --no-color ` +
+		`--no-ext-diff --no-renames --src-prefix=a/ --dst-prefix=b/ --merge-base "$3"` + "\nfi\n" +
+		"exec " + git + ` "$@"` + "\n"
+	dir := filepath.Join(out, "gremlins-git")
+	if err := os.RemoveAll(dir); err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	return dir, os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755)
+}
+
+// gremlinsSkipped fails when gremlins skipped a mutant on a line of ranges: its diff and addedLines disagree, and the
+// line would pass with no mutant run on it.
+func gremlinsSkipped(rows []string, ranges map[string][][2]int) error {
+	for _, r := range rows {
+		f := strings.Split(r, "\t") // gremlinsRows: package, path:line:column, mutator, status
+		if f[3] != "skipped" {
+			continue
+		}
+		path, pos, _ := strings.Cut(f[1], ":")
+		line, _, _ := strings.Cut(pos, ":")
+		n, _ := strconv.Atoi(line)
+		for _, rg := range ranges[path] {
+			if rg[0] <= n && n <= rg[1] {
+				return fmt.Errorf("gremlins skipped a %s mutant on the added line %s:%d: its git diff and the gate's disagree "+
+					"(a git setting of yours, or a harness bug), so the line would go untested", f[2], path, n)
+			}
+		}
+	}
+	return nil
 }
