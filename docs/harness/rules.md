@@ -123,7 +123,7 @@ whose `fixture.conf` tests that rule, or says `none (<reason>)` ([rules-fixture-
 ### db-safe-locking
 - **Rule:** Migrations pass squawk: set `lock_timeout`/`statement_timeout`, create indexes concurrently, no NOT NULL columns without defaults on existing tables, etc.
 - **Why:** Long ACCESS EXCLUSIVE locks take production down; squawk knows Postgres lock semantics, Atlas does not.
-- **Sensor:** `squawk` (`.squawk.toml`) through `.bin/harness squawk` (`make squawk`, `migration-gate.yml`; fast-check hook per migration).
+- **Sensor:** `squawk` (`.squawk.toml`) through `.bin/harness squawk` (`make squawk`, `migration-gate.yml`; fast-check hook per migration). It cannot run (exit 2) without `layout.env`, the migrations directory or a `*.sql` migration in it, with a migration it cannot read, or without `squawk` (`make setup`).
 - **Remediation:** Apply the `help:` fix squawk prints above (start each migration with `SET lock_timeout = '2s'; SET statement_timeout = '30s';`; use `CREATE INDEX CONCURRENTLY` in a file marked `-- atlas:txmode none`).
 - **Fixture:** `fixtures/db-unsafe-lock`; `apps/api/tools/harness/squawk_test.go` · Status: seed
 

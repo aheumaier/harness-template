@@ -5,7 +5,8 @@
 #
 # Silent and exit 0 when the file is fine or no sensor applies. On failure prints the sensor output and the
 # rule's remediation (scripts/harness/run.sh) to stderr and exits 2, which Claude Code feeds back to the
-# agent. `make check` remains the full gate; this only shortens the feedback loop.
+# agent; when .bin/harness itself is missing or fails, it prints how to rebuild it instead of a remediation.
+# `make check` remains the full gate; this only shortens the feedback loop.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -41,16 +42,21 @@ file="${file#"$ROOT"/}"
 
 check() { "$@" || exit 2; } # run.sh already printed the details to stderr
 # A sensor in .bin/harness. The binary may be missing (exit 127: only with a file argument, which skips the check
-# above) or older than this hook (ADR 0045): on any exit but 0 or a finding's 1, hook-bootstrap.sh's harness_stale
-# prints run.sh's output, or drops it for a usage error, and says how to rebuild the binary.
+# above), unable to run (126) or older than this hook (ADR 0045). Any exit but 0 or a finding's 1 is no finding,
+# so run.sh's rule and remediation (revert the edit) are dropped: hook-bootstrap.sh's harness_stale prints the rest
+# of run.sh's output, or none for a usage error, and says how to rebuild the binary; 126 and 127 add nothing to it.
 harness_check() { # <sensor> <rules> <subcommand>
   local rc=0 out
   out="$($RUN "$1" "$2" -- .bin/harness "$3" . 2>&1)" || rc=$?
   case $rc in
     0 | 1) [[ -z "$out" ]] || printf '%s\n' "$out" >&2 ;;
+    126 | 127)
+      bootstrap
+      harness_stale fast-check "$rc" "" >&2
+      ;;
     *)
       bootstrap
-      harness_stale fast-check "$rc" "$out" >&2
+      harness_stale fast-check "$rc" "$(grep -Ev '^(rule|remediation|docs): ' <<<"$out")" >&2
       ;;
   esac
   ((rc == 0)) || exit 2

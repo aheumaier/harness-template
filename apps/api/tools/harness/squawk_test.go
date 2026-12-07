@@ -183,7 +183,7 @@ func TestSquawkFailsClosed(t *testing.T) {
 			squawkRemove(t, dir, squawkMigrations+"/1_a.sql")
 			squawkRemove(t, dir, squawkMigrations+"/2_b.sql")
 			writeLines(t, dir, squawkMigrations+"/notes.md", "SELECT 1;")
-		}, want: "harness squawk: " + squawkMigrations + " has no *.sql migration, so squawk would check nothing\n"},
+		}, want: "harness squawk: " + squawkMigrations + " has no *.sql migration, so squawk would check nothing: add a migration, or take db out of STACK in layout.env\n"},
 		"a bad layout.env": {prepare: func(t *testing.T, dir string) { t.Helper(); add(t, dir, layoutFile, "SPEC=again") },
 			want: "harness squawk: " + layoutFile + ":12: SPEC set twice (run make layout-check)\n"},
 	} {

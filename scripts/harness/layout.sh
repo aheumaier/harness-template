@@ -2,8 +2,8 @@
 # Reads scripts/harness/layout.env, the file next to this one: where the product's code lives (exec plan 0003,
 # P4.6; ADR 0030). layout.env is parsed, never executed, sourced or included (the Makefile and CI read --print):
 # only the known keys, each once, each value from a fixed charset, so it cannot run a command or set any other
-# variable. The Go twin is
-# apps/api/tools/harness/layout.go (`.bin/harness layout-check`); keep both parsers in step.
+# variable. The Go twin is apps/api/tools/harness/layout.go and layoutparse.go (`.bin/harness layout-check`);
+# keep both parsers in step.
 #
 #   source scripts/harness/layout.sh || exit 2     # in a script
 #   scripts/harness/layout.sh --print [<file>]     # validated KEY=value lines (Makefile, CI's $GITHUB_ENV)

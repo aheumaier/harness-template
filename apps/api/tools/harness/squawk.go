@@ -9,8 +9,8 @@ package main
 //
 // <root> holds layout.env, .squawk.toml and the migrations; squawk runs there, its output passed through, once
 // for each group that has a migration. Exit 0 when squawk passes; 1 when either squawk run fails (both always
-// run); 2 when layout.env, the migrations directory or a migration cannot be read, there is no migration (as the
-// script, which passed the unmatched glob to squawk, failed), or squawk cannot start.
+// run); 2 when layout.env, the migrations directory or a migration cannot be read, there is no migration (the
+// script failed too, with exit 1: it passed the unmatched glob to squawk), or squawk cannot start.
 
 import (
 	"errors"
@@ -39,7 +39,7 @@ func squawk(w world, root string) (bool, error) {
 		return false, err
 	}
 	if len(tx)+len(notx) == 0 {
-		return false, fmt.Errorf("%s has no *.sql migration, so squawk would check nothing", l.get("MIGRATIONS_DIR"))
+		return false, fmt.Errorf("%s has no *.sql migration, so squawk would check nothing: add a migration, or take db out of STACK in layout.env", l.get("MIGRATIONS_DIR"))
 	}
 	w.cwd = root // squawk names the files as given, relative to root, as the script ran it
 	txBad, err := squawkRun(w, tx)

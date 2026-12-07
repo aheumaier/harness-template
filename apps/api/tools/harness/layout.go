@@ -2,8 +2,8 @@ package main
 
 // layout: scripts/harness/layout.env says where the product's code lives (exec plan 0003, P4.6; ADR 0030). The
 // scripts and the Makefile (through scripts/harness/layout.sh), CI and the domainiso analyzer read the same file;
-// it is parsed here with layout.sh's rules: `KEY=value` lines, `#` comments, every known key exactly once, no
-// unknown key, a plain value (no spaces, quotes or `$`), lists separated by single `:` (no empty entry).
+// it is parsed (layoutparse.go) with layout.sh's rules: `KEY=value` lines, `#` comments, every known key exactly
+// once, no unknown key, a plain value (no spaces, quotes or `$`), lists separated by single `:` (no empty entry).
 //
 // STACK, the sensor groups the product has (ADR 0033), is optional (go:db:web without it, as in a layout.env
 // written before the key existed) and replaced by the environment's HARNESS_STACK when that is set (`,` read as
