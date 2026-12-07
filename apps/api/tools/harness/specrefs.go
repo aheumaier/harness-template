@@ -1,7 +1,7 @@
 package main
 
 // spec-refs: an OpenAPI document (YAML or JSON) must keep its `$ref`s internal (`#/...`), because oasdiff follows an
-// external one (a URL or another file): contract-check.sh (api-no-breaking-change) and upstream-drift.sh
+// external one (a URL or another file): contract-check (api-no-breaking-change, in process) and upstream-drift.sh
 // (api-upstream-no-breaking-change) call it before oasdiff. It parses the document rather than grepping lines, so
 // a `$ref` key quoted, spaced before its colon, with its value on the next line, or reached through a YAML alias
 // counts too.

@@ -181,9 +181,9 @@ whose `fixture.conf` tests that rule, or says `none (<reason>)` ([rules-fixture-
 ### api-no-breaking-change
 - **Rule:** No breaking change to the contract compared to the merge base with `BASE_REF` unless a human approves it with the `breaking-change-approved` PR label. The spec is one file: every `$ref` is internal (`#/...`).
 - **Why:** Deployed clients cannot be changed atomically with the server.
-- **Sensor:** oasdiff `breaking --fail-on ERR` (`scripts/harness/contract-check.sh`, after `.bin/harness spec-refs` finds every `$ref` internal), `make contract-check`, required check `api-no-breaking-change` (`.github/workflows/contract-gate.yml`). Waived only by `BREAKING_CHANGE_APPROVED=1`, set in CI by the `breaking-change-approved` PR label. A break also prints `CONTRACT_CONSUMERS` from `scripts/harness/layout.env` (in CI the base branch's), the repos that vendor this contract: it names the repos the approval must cover ([ADR 0037](../adr/0037-upstream-spec-drift-is-a-drift-report.md)).
+- **Sensor:** oasdiff `breaking --fail-on ERR` (`.bin/harness contract-check`, `apps/api/tools/harness/contractcheck.go`, after it finds every `$ref` internal), `make contract-check`, required check `api-no-breaking-change` (`.github/workflows/contract-gate.yml`). Waived only by `BREAKING_CHANGE_APPROVED=1`, set in CI by the `breaking-change-approved` PR label. A break also prints `CONTRACT_CONSUMERS` from `scripts/harness/layout.env` (in CI the base branch's), the repos that vendor this contract: it names the repos the approval must cover ([ADR 0037](../adr/0037-upstream-spec-drift-is-a-drift-report.md)).
 - **Remediation:** Make the change additive (new optional field, new path, deprecate before removing); if the break is intended, explain it and the client migration in the PR, for this repo's clients and each repo the sensor names from `CONTRACT_CONSUMERS` in `scripts/harness/layout.env`, and ask a code owner to add the `breaking-change-approved` label. Agents never add the label. For an external `$ref`, inline the referenced schema under `components` and point at it with `#/components/...`.
-- **Fixture:** `fixtures/api-breaking-change`; `scripts/test/contract-check.bats` · Status: seed
+- **Fixture:** `fixtures/api-breaking-change`; `apps/api/tools/harness/contractcheck_test.go` · Status: seed
 
 ### api-upstream-no-breaking-change
 - **Rule:** Each upstream spec this repo vendors is listed in `UPSTREAM_SPECS` in `scripts/harness/layout.env` as `<vendored spec>@<source repo>@<spec path in the source>@<revision>` (the source a host path such as `github.com/acme/rooms`, fetched over https, or an absolute local repo path, for tests and fixtures only; the revision the commit the copy was taken at, for people: no check reads it), and the spec at its source's head has no breaking change against the vendored copy. Drift is resolved in one PR: the client code follows the upstream change, and the copy and its revision are refreshed together.
@@ -395,7 +395,7 @@ What the tests of a change must check, not only run ([ADR 0051](../adr/0051-crap
 ### sh-tests-pass
 - **Rule:** The bats tests in `scripts/test/` pass; a new script under `scripts/` or `.claude/hooks/` with branching logic comes with a `scripts/test/<script>.bats` or, when it wraps a Go subcommand, a Go test ([ADR 0045](../adr/0045-harness-scripts-and-tests-in-go.md)) (existing gaps: docs/exec-plans/tech-debt-tracker.md).
 - **Why:** Sensors and hooks are code that guards all other code: a hook that blocks too much stalls agents, one that blocks too little is a false sense of safety.
-- **Sensor:** bats-core (`make test-sh`, part of `make check`). Scripts that need the full toolchain (`selftest.sh`, `contract-check.sh`, `new-domain.sh` end to end) are exercised by `make harness-selftest` and the CI generator probe instead.
+- **Sensor:** bats-core (`make test-sh`, part of `make check`). Scripts that need the full toolchain (`selftest.sh`, `new-domain.sh` end to end) are exercised by `make harness-selftest` and the CI generator probe instead.
 - **Remediation:** Read the first `not ok` test and its `expected output to contain` lines, fix the script (not the test) unless the behaviour change is intended and stated in the PR.
 - **Fixture:** none (a failing bats test is its own fixture) · Status: seed
 
@@ -591,14 +591,14 @@ In CI the first three run in the `pr-conventions` job of `harness-integrity.yml`
 ### specs-structure
 - **Rule:** Every `specs/<dir>/` is a directory (not a symlink) named `NNN-kebab-slug` with a unique `NNN`, contains `spec.md`, contains `plan.md` once it has `tasks.md`, no Markdown file in it has an open clarification (a `[NEEDS CLARIFICATION: …]` marker, or a plan field left as `: NEEDS CLARIFICATION`; `checklists/` is skipped because it names the marker), and no file in it is an OpenAPI document (`contracts/` describes the change to `api/openapi.yaml` in prose).
 - **Why:** spec-kit's commands find a feature by its numbered directory and build plan → tasks on spec; an open clarification merged into `main` is a decision nobody made; a second OpenAPI document escapes Spectral, oasdiff and `make gen` and drifts from the one contract.
-- **Sensor:** `scripts/harness/check-specs.sh` (`make specs`, in `make check-all`).
+- **Sensor:** `.bin/harness check-specs` (`apps/api/tools/harness/checkspecs.go`; `make specs`, in `make check-all`).
 - **Remediation:** Create spec directories with `/speckit-specify` (never by hand), run `/speckit-plan` before `/speckit-tasks`, resolve every `NEEDS CLARIFICATION` with `/speckit-clarify` or by writing the decision into the spec, and put contract changes in `api/openapi.yaml` (the spec's `contracts/` only lists the operations and schemas).
 - **Fixture:** `fixtures/specs-open-clarification` · Status: team-convention (PR #1)
 
 ### specs-required-for-features
 - **Rule:** A `feat` commit (or a `feat` PR title) that changes `apps/` or `api/`, other than harness files in `scripts/harness/protected-paths.txt` (analyzers, linter configs), comes with an added or changed (not only deleted) `specs/<NNN-slug>/` committed in the same change. Untracked files do not count: CI sees only commits. Harness and infrastructure work is planned in `docs/exec-plans/` instead.
 - **Why:** A product feature without a spec has requirements only in a chat log; the spec is what reviewers and the next agent check the code against.
-- **Sensor:** `scripts/harness/check-specs.sh` against the merge base with `BASE_REF` (`make specs`, `make check-all`). Waived only by `NO_SPEC_NEEDED=1`, set in CI by the `no-spec-needed` PR label (a human decision).
+- **Sensor:** `.bin/harness check-specs` (`apps/api/tools/harness/checkspecs.go`) against the merge base with `BASE_REF` (`make specs`, `make check-all`). Waived only by `NO_SPEC_NEEDED=1`, set in CI by the `no-spec-needed` PR label (a human decision).
 - **Remediation:** Write the spec with `/speckit-specify` (then `/speckit-plan`, `/speckit-tasks`) and commit `specs/<NNN-slug>/` with the feature; if the change is not a product feature, use another commit type, or ask a reviewer for the `no-spec-needed` label.
 - **Fixture:** `fixtures/specs-feat-without-spec` · Status: team-convention (PR #1)
 

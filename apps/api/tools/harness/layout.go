@@ -21,7 +21,7 @@ package main
 // host path (github.com/<owner>/<repo>, fetched over https) or an absolute local path (tests and fixtures only),
 // never starting with `-` and without `..`; a spec path that is plain (not absolute, no `.`, `..` or empty
 // segment); a 7 to 40 digit hex revision. testdata/upstream-spec-vectors.txt holds both to the same rule.
-// CONTRACT_CONSUMERS names repos for people (contract-check.sh prints it), so it is not checked.
+// CONTRACT_CONSUMERS names repos for people (contract-check prints it), so it is not checked.
 //
 // layout-check (harness-layout-valid, make layout-check in make check) prints one line per finding:
 //
