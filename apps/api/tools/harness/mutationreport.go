@@ -17,7 +17,7 @@ import (
 
 // gremlinsStatus maps gremlins' statuses to mutants.tsv's.
 var gremlinsStatus = map[string]string{"KILLED": "killed", "TIMED OUT": "timeout", "LIVED": "survived",
-	"NOT COVERED": "nocoverage", "NOT VIABLE": "invalid", "SKIPPED": "invalid"}
+	"NOT COVERED": "nocoverage", "NOT VIABLE": "invalid", "SKIPPED": "skipped"}
 
 var gremlinsTypeRE = regexp.MustCompile(`^[A-Z_]+$`)
 
@@ -123,7 +123,7 @@ var (
 	mutantPkgRE     = regexp.MustCompile(`^[A-Za-z0-9_.@/-]+$`)
 	mutantLineColRE = regexp.MustCompile(`:([0-9]+):[0-9]+$`)
 	mutantMutatorRE = regexp.MustCompile(`^([A-Za-z_]+|-)$`)
-	mutantStatuses  = []string{"killed", "timeout", "survived", "nocoverage", "invalid", "ignored", "notests"}
+	mutantStatuses  = []string{"killed", "timeout", "survived", "nocoverage", "invalid", "ignored", "skipped", "notests"}
 )
 
 // readMutants reads and checks mutants.tsv.

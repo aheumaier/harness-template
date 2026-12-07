@@ -102,7 +102,7 @@ not a sensor: no rule id, in neither `make check` (minutes, and its window reads
 
 The gate is separate: `make mutation-gate` ([test-mutants-killed](rules.md#test-mutants-killed),
 [ADR 0051](../adr/0051-crap-and-mutation-gates.md)), the last serial step of `make check-all` and so of the
-required `check-all` job, mutates with the same tools and configs only the files the change touches, compared
+required `check-all` job, mutates with the same tools and configs only the lines the change adds, compared
 with `BASE_REF`, and fails on a mutant that survives on a line the change adds, or that no test runs. It has no
 score and no threshold: a single mutant fails it.
 

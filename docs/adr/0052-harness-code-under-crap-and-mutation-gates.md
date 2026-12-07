@@ -63,7 +63,8 @@ TD-204.
   `API_DIR`, plus `HARNESS_TEST_REPO=<repository root>`. gremlins copies the module to a temporary directory and
   runs its tests there, where no `layout.env` is above them; the tests' `repoRoot` reads the variable only then,
   so a value left in a shell does not point the tests in the repository elsewhere.
-- **Cost**: gremlins mutates each changed Go file whole, and every covered mutant runs the module's
+- **Cost** (amended 2026-12-07: the gate now mutates only the added lines, ADR 0051, TD-204; the times below are
+  from before; 191 s after, for five files, TD-204): gremlins mutated each changed Go file whole, and every covered mutant runs the module's
   `go test -short` suite (about 20 s alone: uncached `make test-harness` wall time, 2026-12-06). Wall time of
   `make mutation-gate`, Apple Silicon, 2 workers: one file (`crapbaseline.go`, 27 mutants) took 146 s; this
   change's own diff (three harness files, 186 mutants) took 867 s, about 4.7 s a mutant (2026-12-07, load

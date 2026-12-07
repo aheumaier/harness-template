@@ -53,6 +53,19 @@ func TestMutationGate(t *testing.T) {
 	if strings.Contains(out, "a.go:4:") {
 		t.Errorf("a survivor on an unchanged line is a finding:\n%s", out)
 	}
+	// gremlins mutates the added lines only: --diff with the merge base, its PATH led by gremlinsGit's git.
+	base, err := testWorld(t, nil).git(root, "rev-parse", "base")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if args := readT(t, filepath.Join(dir, "gremlins.args")); !strings.Contains(args, "--diff\n"+strings.TrimSpace(string(base))+"\n") {
+		t.Errorf("gremlins args lack --diff %s: %q", base, args)
+	}
+	git := filepath.Join(root, mutationGateDir, "gremlins-git")
+	path, _ := lookupIn(testEnv(env...))("PATH")
+	if got, want := readT(t, filepath.Join(dir, "gremlins.args.path")), git+string(filepath.ListSeparator)+path; got != want {
+		t.Errorf("gremlins PATH: %q, want %q", got, want)
+	}
 	// Stryker mutates the added lines only, incrementally, its file kept in the gate's directory.
 	want := "--mutate src/App.tsx:1-8 --reporters json --cleanTempDir always --logLevel info --incremental --incrementalFile " +
 		filepath.Join(root, mutationGateDir, "incremental", "apps_web.json")
@@ -120,6 +133,26 @@ func TestMutationGateUntrackedFile(t *testing.T) {
 	writeLines(t, root, "apps/api/internal/a/c.go", "package a", "var z = 1")
 	gremlinsJSON(t, dir, "c.go", `{"type":"INCREMENT_DECREMENT","status":"LIVED","line":2,"column":9}`)
 	runGate(t, env, 1, []string{"apps/api/internal/a/c.go:2: a INCREMENT_DECREMENT mutant survived"}, root)
+	// git diff leaves it out: gremlins' --diff would skip its every mutant, so its module is mutated in full.
+	if args := readT(t, filepath.Join(dir, "gremlins.args")); strings.Contains(args, "--diff") {
+		t.Errorf("gremlins runs with --diff on an untracked file: %q", args)
+	}
+	if path := readT(t, filepath.Join(dir, "gremlins.args.path")); strings.HasPrefix(path, filepath.Join(root, mutationGateDir)) {
+		t.Errorf("gremlins runs with its git on an untracked file: %q", path)
+	}
+}
+
+func TestMutationGateSkipped(t *testing.T) {
+	t.Parallel()
+	// A mutant gremlins skipped on an unchanged line passes; one on an added line means its diff and the gate's
+	// disagree: it cannot measure.
+	root, dir, env := gateFake(t)
+	gremlinsJSON(t, dir, "a.go", `{"type":"INCREMENT_DECREMENT","status":"SKIPPED","line":4,"column":9}`)
+	if out := runGate(t, env, 1, nil, root); strings.Contains(out, "a.go") {
+		t.Errorf("a skipped mutant on an unchanged line is a finding:\n%s", out)
+	}
+	gremlinsJSON(t, dir, "a.go", `{"type":"INCREMENT_DECREMENT","status":"SKIPPED","line":3,"column":9}`)
+	runGate(t, env, 2, []string{"gremlins skipped a INCREMENT_DECREMENT mutant on the added line apps/api/internal/a/a.go:3"}, root)
 }
 
 func TestMutationGateCannotMeasure(t *testing.T) {
@@ -298,4 +331,50 @@ func TestMutationGateSymlink(t *testing.T) {
 		t.Fatal(err)
 	}
 	runGate(t, env, 2, []string{"apps/web/src/link.tsx is not a regular file"}, root)
+}
+
+func TestGremlinsGit(t *testing.T) {
+	t.Parallel()
+	// gremlins' one git diff gets module-relative paths and hunks of added lines only, whatever the user's git
+	// settings; every other git call, its tests' too, goes to git unchanged.
+	root := sandbox(t)
+	writeLines(t, root, "m/x.go", "1", "2", "3", "4", "5", "6", "7", "8")
+	commitAt(t, root, mutOld, "x")
+	writeLines(t, root, "m/x.go", "1", "two", "3", "4", "5", "six", "7", "8")
+	w := testWorld(t, nil)
+	b, err := w.git(root, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := strings.TrimSpace(string(b))
+	dir, err := gremlinsGit(w, t.TempDir(), base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	git := func(args ...string) string {
+		t.Helper()
+		code, out := execIn(t, filepath.Join(root, "m"), []string{"GIT_DIFF_OPTS=--unified=3", "GIT_CONFIG_COUNT=3",
+			"GIT_CONFIG_KEY_0=diff.dstPrefix", "GIT_CONFIG_VALUE_0=x/y/", "GIT_CONFIG_KEY_1=color.diff", "GIT_CONFIG_VALUE_1=always",
+			"GIT_CONFIG_KEY_2=diff.interHunkContext", "GIT_CONFIG_VALUE_2=9"}, filepath.Join(dir, "git"), args...)
+		if code != 0 {
+			t.Fatalf("git %q: exit %d: %s", args, code, out)
+		}
+		return out
+	}
+	diff := git("diff", "--merge-base", base)
+	for _, want := range []string{"+++ b/x.go\n", "@@ -2 +2 @@\n-2\n+two\n@@ -6 +6 @@\n-6\n+six\n"} {
+		if !strings.Contains(diff, want) {
+			t.Errorf("gremlins' diff lacks %q:\n%s", want, diff)
+		}
+	}
+	for _, args := range [][]string{{"diff", "--merge-base", base, "--", "x.go"}, {"diff", "--merge-base", "HEAD"}} {
+		if got := git(args...); !strings.Contains(got, "+++ x/y/m/x.go") || !strings.Contains(got, "@@ -1,8 +1,8 @@") {
+			t.Errorf("git %q is changed:\n%s", args, got)
+		}
+	}
+	// A git of an outer gate run first on PATH is not taken for the real one.
+	w = testWorld(t, nil, "PATH="+dir+string(filepath.ListSeparator)+os.Getenv("PATH"))
+	if inner, err := gremlinsGit(w, t.TempDir(), base); err != nil || strings.Contains(readT(t, filepath.Join(inner, "git")), dir) {
+		t.Errorf("gremlinsGit under %s: %v", dir, err)
+	}
 }
