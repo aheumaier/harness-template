@@ -494,11 +494,11 @@ ATLAS_LINT_SCOPE ?= --git-base "$(BASE_REF)"
 lint-migrations: ## Atlas migrate lint (destructive + incompatible), needs Docker
 	@$(RUN) atlas-lint db-no-destructive-migration,db-backward-compatible-migration --dir $(API_DIR) -- atlas migrate lint --env local $(ATLAS_LINT_SCOPE)
 
-squawk: ## Postgres locking checks on migrations
-	@$(RUN) squawk db-safe-locking -- scripts/harness/squawk.sh
+squawk: $(HARNESS) ## Postgres locking checks on migrations
+	@$(RUN) squawk db-safe-locking -- $(HARNESS) squawk .
 
 migrations-append-only: $(HARNESS) ## Migrations on BASE_REF are never edited or deleted (migration-gate)
-	@$(RUN) migrations db-append-only-migrations -- env BASE_REF="$(BASE_REF)" scripts/harness/migrations-append-only.sh
+	@$(RUN) migrations db-append-only-migrations -- env BASE_REF="$(BASE_REF)" $(HARNESS) migrations-append-only .
 
 gen-schema-doc: ## Regenerate docs/generated/db-schema.md (needs Docker)
 	@scripts/gen-schema-doc.sh

@@ -9,7 +9,7 @@
 #   scripts/harness/layout.sh --print [<file>]     # validated KEY=value lines (Makefile, CI's $GITHUB_ENV)
 #
 # STACK, the sensor groups this product has (ADR 0033), is optional: a layout.env without it (one written before
-# the key existed, such as a base branch's copy that migrations-append-only.sh reads) has go:db:web, the groups
+# the key existed, such as a base branch's copy that `harness migrations-append-only` reads) has go:db:web, the groups
 # that existed then (ios came later, ADR 0041).
 # The environment may override it for one run: HARNESS_STACK=go,db (`,` or `:` separated) replaces it in both
 # forms. Either way it must name each of go, db, web and ios at most once, and go always; harness_stack_has <group>

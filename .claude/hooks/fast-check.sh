@@ -36,6 +36,17 @@ fail() {
   exit 2
 }
 check() { "$@" || exit 2; } # run.sh already printed the details to stderr
+# A sensor in .bin/harness. The binary may be missing or older than this hook (ADR 0045): on any exit but 0 or a
+# finding's 1, hook-bootstrap.sh's harness_stale says how to rebuild it.
+harness_check() { # <sensor> <rules> <subcommand>
+  local rc=0
+  $RUN "$1" "$2" -- .bin/harness "$3" . || rc=$?
+  ((rc == 0 || rc == 1)) || {
+    # shellcheck source=../../scripts/harness/hook-bootstrap.sh
+    source scripts/harness/hook-bootstrap.sh && harness_stale fast-check "$rc" "" >&2
+  }
+  ((rc == 0)) || exit 2
+}
 
 case "$file" in
   scripts/harness/fixtures/*/files/*) ;;        # deliberate violations
@@ -61,9 +72,9 @@ case "$file" in
 
   apps/api/db/migrations/*.sql)
     # Rehashing atlas.sum after editing an applied migration would hide the edit from gen-check.
-    check $RUN migrations db-append-only-migrations -- scripts/harness/migrations-append-only.sh
+    harness_check migrations db-append-only-migrations migrations-append-only
     (cd apps/api && atlas migrate hash --env local) || fail "atlas migrate hash failed"
-    check $RUN squawk db-safe-locking -- scripts/harness/squawk.sh
+    harness_check squawk db-safe-locking squawk
     if docker info >/dev/null 2>&1; then
       check $RUN atlas-lint db-no-destructive-migration,db-backward-compatible-migration --dir apps/api -- \
         atlas migrate lint --env local --latest 1

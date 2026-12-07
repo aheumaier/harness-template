@@ -33,7 +33,6 @@ scripts/harness/ci-agent.sh unported
 scripts/harness/ci-timings.sh unported
 scripts/harness/determinism.sh unported
 scripts/harness/file-sensors.sh unported
-scripts/harness/migrations-append-only.sh unported
 scripts/harness/nfr-report.sh unported
 scripts/harness/obs-e2e.sh unported
 scripts/harness/pr-review.sh unported
@@ -43,7 +42,6 @@ scripts/harness/run.sh unported
 scripts/harness/scaffold-tests.sh unported
 scripts/harness/scheduled-review.sh unported
 scripts/harness/selftest.sh unported
-scripts/harness/squawk.sh unported
 scripts/harness/swift-format.sh unported
 scripts/harness/swiftlint.sh unported
 scripts/harness/sync-check.sh unported

@@ -1,9 +1,8 @@
 package main
 
-// merge-base: the base commit of the diff-based sensors (ADR 0014), for the shell that still needs one
-// (migrations-append-only.sh, trivy.sh). The Go sensors call world.mergeBase directly. The Makefile's BASE_REF
-// mirrors --ref in plain git (make expands it before it can build the binary); TestMakeBaseRefIsMergeBaseRef
-// keeps the two in step.
+// merge-base: the base commit of the diff-based sensors (ADR 0014), for the shell that still needs one (trivy.sh).
+// The Go sensors call world.mergeBase directly. The Makefile's BASE_REF mirrors --ref in plain git (make expands it
+// before it can build the binary); TestMakeBaseRefIsMergeBaseRef keeps the two in step.
 //
 //	harness merge-base --ref   prints the default BASE_REF: origin/main if it exists, else main
 //	harness merge-base         prints the merge base of HEAD with $BASE_REF (default: --ref)

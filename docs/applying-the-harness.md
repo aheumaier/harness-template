@@ -917,7 +917,7 @@ and keep each branch under the 1 s budget.
 case "$rel" in
   # Specific patterns first: case takes the first match.
   database/migrations/*.php | migrations/*.php | */Migrations/*.cs)
-    run.sh migrations-append-only db-append-only-migrations -- scripts/harness/migrations-append-only.sh
+    run.sh migrations-append-only db-append-only-migrations -- .bin/harness migrations-append-only .
     ;;
   *.php)
     run.sh php-cs-fixer php-format -- vendor/bin/php-cs-fixer fix --dry-run --diff -- "$rel"

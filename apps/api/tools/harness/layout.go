@@ -105,6 +105,11 @@ func parseLayout(w world, root string) (layout, []string, error) {
 	if err != nil {
 		return layout{}, nil, err
 	}
+	return parseLayoutText(w, b)
+}
+
+// parseLayoutText is parseLayout on the text of a layout.env; err means a line could not be scanned.
+func parseLayoutText(w world, b []byte) (layout, []string, error) {
 	l := layout{values: map[string]string{}, lines: map[string]int{}}
 	known := map[string]bool{}
 	for _, k := range layoutKeys {

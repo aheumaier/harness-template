@@ -20,7 +20,7 @@ load helpers
 }
 
 @test "passes a clean shell script" {
-  run -0 "$REPO/.claude/hooks/fast-check.sh" scripts/harness/squawk.sh
+  run -0 "$REPO/.claude/hooks/fast-check.sh" scripts/harness/run.sh
   [ -z "$output" ]
 }
 
@@ -69,6 +69,28 @@ web_sandbox() {
   run -2 "$SANDBOX/.claude/hooks/fast-check.sh" docs/a.md
   has 'docs/a.md: broken link (gone.md): docs/gone.md does not exist [docs-links-resolve]'
   has 'remediation:'
+}
+
+@test "blocks a migration edit with a rebuild hint when .bin/harness is missing or out of date, a finding without one" {
+  sandbox .claude/hooks/fast-check.sh scripts/harness/run.sh scripts/harness/timing.sh scripts/tool-versions.env \
+    scripts/harness/hook-bootstrap.sh docs/harness/rules.md
+  mkdir -p "$SANDBOX/apps/api/db/migrations" "$SANDBOX/.bin"
+  echo 'SELECT 1;' >"$SANDBOX/apps/api/db/migrations/1_a.sql"
+  migration() { run -2 "$SANDBOX/.claude/hooks/fast-check.sh" apps/api/db/migrations/1_a.sql; }
+  binary() { printf '#!/bin/sh\n%s\n' "$1" >"$SANDBOX/.bin/harness" && chmod +x "$SANDBOX/.bin/harness"; }
+  migration
+  has 'fast-check: blocked: .bin/harness is out of date or failed (exit 127); rebuild it with `make .bin/harness`'
+  lacks 'atlas migrate hash' # blocked at the first sensor
+  binary 'exit 64'
+  migration
+  has 'out of date or failed (exit 64)'
+  binary 'echo "usage: harness <command>" >&2; exit 2' # built before the subcommand existed (ADR 0045)
+  migration
+  has 'out of date or failed (exit 2)'
+  binary 'echo "apps/api/db/migrations/1_a.sql: migration on main was modified [db-append-only-migrations]"; exit 1'
+  migration
+  has 'was modified [db-append-only-migrations]'
+  lacks 'rebuild it'
 }
 
 # Sandboxed Swift tools on a Mac: fakes in the sandbox's .bin, which the hook puts first on PATH and tests for.
