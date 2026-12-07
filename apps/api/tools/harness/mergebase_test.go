@@ -88,7 +88,7 @@ func TestMakeBaseRefIsMergeBaseRef(t *testing.T) {
 			gitT(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
 		}
 		_, want, _ := runAt(t, dir, []string{"merge-base", "--ref"})
-		if code, out, _ := execInput(t, dir, nil, "", "make", "-s", "-f", "Makefile", "-f", "base.mk", "print-base"); code != 0 || out != want {
+		if code, out, _ := execInput(t, dir, noOuterMake, "", "make", "-s", "-f", "Makefile", "-f", "base.mk", "print-base"); code != 0 || out != want {
 			t.Errorf("origin/main %v: make printed %q (exit %d); merge-base --ref %q", origin, out, code, want)
 		}
 	}
