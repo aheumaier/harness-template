@@ -785,3 +785,24 @@ template's subcommand uncalled; the analyzers plugin already registers from `ini
     fixed here because the fix changes two CI-required checks. `make mutation-gate` showed two cases where go
     test's coverage has no block: comparisons on a `switch` case line, and strings joined in a package-level
     variable (TD-214). The port uses if-chains and literal regular expressions for those lines.
+- 2026-12-07: slice 6, sub-PR 2: `migrations-append-only.sh` and `squawk.sh` become `harness
+  migrations-append-only` and `harness squawk`. The Makefile and the fast-check hook call the binary; the
+  workflows call make, so no `run:` step changes. There are no shims. Measured on an Apple Silicon Mac.
+  - **Tests (A8).** The 2 bats files took 4.60 s (medians of 3: 4.02 and 0.58 s); the Go tests that replace them
+    take about 1 to 1.3 s. Every bats case has a Go subtest of the same name with the same input, output and exit
+    code, except the rebuild-hint case, which moved to `fast-check.bats` because the hook now calls the binary.
+    `TestSquawkRealSquawk` runs the pinned squawk when `STACK` has db. Bats left: 312 tests in 34 files.
+  - **`make check` (A8).** After a one-line edit to the sensor: 170 s before (load avg about 10), 175 s after
+    (load avg 26), still nearly all bats until slice 11.
+  - **Lines (A8).** Removed scripts 88 and bats 158. Added Go 259 (plus 15 net from moving the layout parser
+    into `layoutparse.go`) and Go tests about 505; the hook gained 25 lines and its bats file 64.
+  - **Behaviour changes.** git errors exit 2 (the script ignored some). A migration copied to a new
+    `MIGRATIONS_DIR` must be a regular file: a link back to the base's copy counts as deleted, with a test.
+    Non-ASCII copied names are checked. squawk exits 2, not 1, without squawk, a migrations directory or a
+    migration. The fast-check hook blocks a migration edit without `.bin/squawk`, and a missing or stale
+    `.bin/harness` gets `harness_stale`'s rebuild hint without run.sh's remediation; a missing `run.sh` is named.
+  - **Review.** Code, Go, evasion, reuse and shell reviewers, then code, Go and shell on the fixes, and shell a
+    third time; the third found that a missing `run.sh` was reported as a stale binary, fixed with a test. The
+    evasion and Go reviews found inputs both sensors pass and should fail, all already in the
+    scripts: TD-215, not fixed here because the first changes the CI-required `migration-gate.yml`.
+    `parseLayout`'s CRAP baseline row is paid off by the split.
