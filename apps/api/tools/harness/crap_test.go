@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -211,7 +210,7 @@ func TestCrapGoFailsClosed(t *testing.T) {
 		"no profile":     {`{"entries":[]}`, nil, []string{"go", "<root>", "<root>/missing.out", "./..."}, "no coverage profile"},
 		"bad go pattern": {`{"entries":[]}`, nil, []string{"go", "<root>", profile, "./nothere"}, "go failed"},
 		"path outside":   {`{"entries":[` + goCrapEntry("../m/internal/a/a.go", "F", 7, 1, 1, 100) + `]}`, nil, nil, "not a path inside"},
-		"no go-crap":     {`{"entries":[]}`, []string{"PATH=" + goDir(t)}, nil, "go-crap: exec: \"go-crap\": executable file not found in $PATH (run make setup)"},
+		"no go-crap":     {`{"entries":[]}`, []string{"PATH=" + onlyOnPath(t, "go")}, nil, "go-crap: exec: \"go-crap\": executable file not found in $PATH (run make setup)"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -284,7 +283,7 @@ func TestCrapWeb(t *testing.T) {
 		})
 	}
 	root, env := workspace(t)
-	runCrap(t, root, append(slices.Clone(env), "PATH="+goDir(t)), 2,
+	runCrap(t, root, append(slices.Clone(env), "PATH="+onlyOnPath(t, "go")), 2,
 		[]string{"crap-typescript: exec: \"crap-typescript\": executable file not found in $PATH (run make setup)"}, "web", "<root>", "apps/web")
 }
 
@@ -374,20 +373,6 @@ func TestCrapWebUnjudged(t *testing.T) {
 			runCrap(t, root, ownReport(t, env, `{"status":"passed","methods":[]}`), 2, []string{c.want}, "web", "<root>", "packages/domain")
 		})
 	}
-}
-
-// goDir is the directory of the go command alone, for a PATH without the fakes.
-func goDir(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	goCmd, err := exec.LookPath("go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(goCmd, filepath.Join(dir, "go")); err != nil {
-		t.Fatal(err)
-	}
-	return dir
 }
 
 func TestGeneratedGoHeaderOnly(t *testing.T) {

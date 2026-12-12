@@ -13,7 +13,6 @@ scripts/test/squawk.bats
 #
 # Tests that assert the template's own layout or identity through the real layout.env, tool-versions.env or
 # apps/api paths instead of a sandbox of their own (tracker TD-99). Remove a line when its test is fixed.
-scripts/test/check-specs.bats
 scripts/test/fast-check.bats
 scripts/test/file-sensors.bats
 scripts/test/layout.bats

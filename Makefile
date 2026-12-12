@@ -478,7 +478,7 @@ approved-check: $(HARNESS) ## Every approved response (testdata/approved/*.json)
 	else $(RUN) approved-check api-approved-match-contract -- $(HARNESS) approved-check .; fi
 
 contract-check: $(HARNESS) ## oasdiff breaking-change check vs merge base with BASE_REF (contract-gate)
-	@$(RUN) oasdiff api-no-breaking-change -- env BASE_REF="$(BASE_REF)" scripts/harness/contract-check.sh
+	@$(RUN) oasdiff api-no-breaking-change -- env BASE_REF="$(BASE_REF)" $(HARNESS) contract-check .
 
 # Network (fetches each source's head): drift.yml runs it weekly; never in make check or check-all.
 upstream-drift: $(HARNESS) ## oasdiff breaking changes from each vendored upstream spec (UPSTREAM_SPECS in layout.env) to its source's head; changes nothing
@@ -580,7 +580,7 @@ commits: $(HARNESS) ## Commit subjects (and PR_TITLE) since BASE_REF follow Conv
 	@$(RUN) commits git-conventional-commits -- env BASE_REF="$(BASE_REF)" $(HARNESS) check-commits .
 
 specs: $(HARNESS) ## spec-kit specs/ are well formed; feat changes to PRODUCT_GLOBS (layout.env) come with a spec (vs BASE_REF)
-	@$(RUN) specs specs-structure,specs-required-for-features -- env BASE_REF="$(BASE_REF)" scripts/harness/check-specs.sh
+	@$(RUN) specs specs-structure,specs-required-for-features -- env BASE_REF="$(BASE_REF)" $(HARNESS) check-specs .
 
 specs-frozen: $(HARNESS) ## Tests committed with Test-Writer: stay unchanged, unless their spec changed or a later test commit changed them (vs BASE_REF)
 	@$(RUN) specs-frozen specs-tests-frozen -- env BASE_REF="$(BASE_REF)" $(HARNESS) specs-frozen .

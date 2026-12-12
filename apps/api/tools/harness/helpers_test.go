@@ -372,19 +372,22 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	return out.Close()
 }
 
-// testEnv is the test process's environment without any HARNESS_* setting, BASE_REF or PR_TITLE, with env added
-// (env wins). A caller's or CI's settings cannot reach a test: no latency budgets (a loaded machine must not add
-// warnings to tested output), no scope or stack override, like scripts/test/helpers.bash, no HARNESS_EDIT (a
-// human's session would let every protect-harness case through), no HARNESS_ROOT or BASE_REF from the CI job.
+// testEnv is the test process's environment without any HARNESS_* setting, BASE_REF, PR_TITLE or a PR label's
+// waiver, with env added (env wins). A caller's or CI's settings cannot reach a test: no latency budgets (a loaded
+// machine must not add warnings to tested output), no scope or stack override, like scripts/test/helpers.bash, no
+// HARNESS_EDIT (a human's session would let every protect-harness case through), no HARNESS_ROOT or BASE_REF from
+// the CI job, no NO_SPEC_NEEDED or BREAKING_CHANGE_APPROVED (each would pass a case that expects a finding).
 func testEnv(env ...string) []string {
 	var all []string
 	for _, kv := range os.Environ() {
-		if k, _, _ := strings.Cut(kv, "="); !strings.HasPrefix(k, "HARNESS_") && k != "BASE_REF" && k != "PR_TITLE" {
+		if k, _, _ := strings.Cut(kv, "="); !strings.HasPrefix(k, "HARNESS_") && !slices.Contains(testEnvDropped, k) {
 			all = append(all, kv)
 		}
 	}
 	return append(append(all, "HARNESS_BUDGETS=/dev/null"), env...)
 }
+
+var testEnvDropped = []string{"BASE_REF", "PR_TITLE", "NO_SPEC_NEEDED", "BREAKING_CHANGE_APPROVED"}
 
 // wantFindings fails unless check printed exactly want (nothing when want is empty) and reported it.
 func wantFindings(t *testing.T, check func(io.Writer) (bool, error), want []string) {

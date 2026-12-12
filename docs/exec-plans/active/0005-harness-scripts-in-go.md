@@ -767,3 +767,21 @@ template's subcommand uncalled; the analyzers plugin already registers from `ini
     evasion review found 9 ways past the sensors, all already in the scripts. Three are fixed, each with a test that
     kills its mutation; the rest are TD-206 (`gen-check`) and TD-207 (`affected`). TD-202 records that `unchanged`
     trusts what it is handed.
+- 2026-12-07: slice 6, sub-PR 1: `check-specs.sh` and `contract-check.sh` become `harness check-specs` and
+  `harness contract-check`. The Makefile and `contract-gate.yml` (a comment only) call the binary; there are no
+  shims. Measured on an Apple Silicon Mac.
+  - **Tests (A8).** The 2 bats files took 7.25 s (medians of 3: 4.57 and 2.68 s); the Go tests that replace them
+    take about 0.8 s. Every bats case has a Go subtest of the same name with the same input, output and exit code;
+    `TestContractCheckRealOasdiff` also runs the bats file's three verdicts against the pinned oasdiff. Bats
+    left: 327 tests in 36 files.
+  - **`make check` (A8).** After a one-line edit to the sensor: 178 s before, 173 s after (load avg 8–14), still
+    nearly all bats until slice 11.
+  - **Lines (A8).** Removed scripts 147 and bats 238. Added Go 432 and Go tests about 770.
+  - **Behaviour changes.** A usage error exits 64 (ADR 0045); messages start with `harness check-specs:` or
+    `harness contract-check:`. contract-check now fails closed (exit 2) when git cannot read the base's spec;
+    the script read any `git cat-file -e` failure as "no contract at the base" and passed.
+  - **Review.** Code, Go, evasion and reuse reviewers, then code, Go and evasion again on the fixes. The evasion
+    review found 14 kinds of input the sensors pass and should fail, all already in the scripts: TD-212, not
+    fixed here because the fix changes two CI-required checks. `make mutation-gate` showed two cases where go
+    test's coverage has no block: comparisons on a `switch` case line, and strings joined in a package-level
+    variable (TD-214). The port uses if-chains and literal regular expressions for those lines.

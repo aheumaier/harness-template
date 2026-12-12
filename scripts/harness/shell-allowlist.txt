@@ -29,10 +29,8 @@ scripts/gen-schema-doc.sh unported
 scripts/github-branch-protection.sh unported
 scripts/harness/adoption-probe.sh unported
 scripts/harness/agent-gc.sh unported
-scripts/harness/check-specs.sh unported
 scripts/harness/ci-agent.sh unported
 scripts/harness/ci-timings.sh unported
-scripts/harness/contract-check.sh unported
 scripts/harness/determinism.sh unported
 scripts/harness/file-sensors.sh unported
 scripts/harness/migrations-append-only.sh unported
